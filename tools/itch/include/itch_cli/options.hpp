@@ -15,8 +15,8 @@ class App;
 namespace itch::cli {
 
 struct ReplayOptions {
-  std::string input;          // a file, or - for standard input
-  std::filesystem::path out;  // the folder for the output files
+  std::string input{};          // a file, or - for standard input
+  std::filesystem::path out{};  // the folder for the output files
   // Only these stocks are written. Empty means all. The books always see every message.
   std::vector<std::string> symbols{};
   std::optional<TimestampNs> from{};   // nothing earlier is written
