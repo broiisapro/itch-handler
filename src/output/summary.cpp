@@ -75,6 +75,7 @@ std::string to_json(const Summary& summary) {
   field(json, "orders_added", summary.orders_added);
   field(json, "orders_removed", summary.orders_removed);
   field(json, "orders_resting", summary.orders_resting);
+  field(json, "orders_refused", summary.orders_refused);
   field(json, "locked_books", summary.locked_books);
   violations(json, summary);
   json += "}\n";

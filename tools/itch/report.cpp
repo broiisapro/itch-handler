@@ -36,7 +36,7 @@ void report(std::ostream& out, const output::Summary& summary, std::uint64_t une
       << "malformed messages: " << summary.malformed_messages << '\n'
       << "stocks: " << summary.stocks << '\n'
       << "orders added: " << summary.orders_added << ", removed: " << summary.orders_removed
-      << ", resting: " << summary.orders_resting << '\n'
+      << ", resting: " << summary.orders_resting << ", refused: " << summary.orders_refused << '\n'
       << "locked books: " << summary.locked_books << '\n'
       << "unexplained invariant violations (continuous session): " << unexplained << '\n';
 }

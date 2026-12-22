@@ -56,7 +56,7 @@ static_assert(book::Sink<FilteredOutput>);
 // --until or --max-messages say. `Books` is a handler built on a book::Sink, with counts().
 //
 // Whoever feeds it stops once done() is true. `writer` must outlive it.
-template <template <class> class Books>
+template <template <book::Sink> class Books>
 class Replay {
  public:
   Replay(const ReplayOptions& options, output::OutputWriter& writer)
@@ -111,6 +111,7 @@ class Replay {
     summary.orders_added = counts.orders_added;
     summary.orders_removed = counts.orders_removed;
     summary.orders_resting = counts.orders_resting;
+    summary.orders_refused = counts.orders_refused;
     summary.locked_books = counts.locked_books;
     for (const ViolationKind kind : book::ViolationCounts::kKinds) {
       for (const char session : book::ViolationCounts::kSessions) {

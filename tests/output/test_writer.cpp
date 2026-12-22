@@ -137,6 +137,7 @@ TEST_F(Output, SummaryCountsReadBack) {
   summary.orders_added = 2;
   summary.orders_removed = 1;
   summary.orders_resting = 1;
+  summary.orders_refused = 4;
   summary.locked_books = 1;
   const itch::ViolationRecord halted{
       .kind = itch::ViolationKind::kCrossedBook, .session = 'Q', .explained = 1};
@@ -165,6 +166,7 @@ TEST_F(Output, SummaryCountsReadBack) {
   EXPECT_EQ(json["orders_added"].as<int>(), 2);
   EXPECT_EQ(json["orders_removed"].as<int>(), 1);
   EXPECT_EQ(json["orders_resting"].as<int>(), 1);
+  EXPECT_EQ(json["orders_refused"].as<int>(), 4);
   EXPECT_EQ(json["locked_books"].as<int>(), 1);
 
   const YAML::Node violations = json["violations"];
