@@ -28,7 +28,7 @@ struct Summary {
   std::uint64_t orders_added = 0;
   std::uint64_t orders_removed = 0;
   std::uint64_t orders_resting = 0;
-  std::uint64_t locked_books = 0;  // messages that left a book with best bid equal to best ask
+  std::uint64_t locked_books = 0;  // times a book became locked: best bid equal to best ask
   std::map<std::pair<ViolationKind, char>, Violations> violations;  // by kind and session
 
   // For one message of a type that is in the specification.
