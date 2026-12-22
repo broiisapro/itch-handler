@@ -12,7 +12,8 @@
 #include "itch/feed/replay.hpp"
 #include "wire.hpp"
 
-// Counts every allocation of this program that goes through new.
+// Counts every allocation of this program that goes through new. The nothrow versions are here too:
+// AddressSanitizer brings its own, and what they allocate can't be freed by the delete below.
 namespace {
 std::atomic<std::uint64_t> allocations{0};
 }
@@ -22,8 +23,13 @@ void* operator new(std::size_t size) {
   if (void* p = std::malloc(size == 0 ? 1 : size)) return p;
   throw std::bad_alloc();
 }
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
+  ++allocations;
+  return std::malloc(size == 0 ? 1 : size);
+}
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
 
 namespace {
 
