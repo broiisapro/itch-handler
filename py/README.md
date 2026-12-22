@@ -85,3 +85,16 @@ A row for everything that was wrong with a book, or with a message about it.
 | `session` | string | last system event: `O`, `S`, `Q`, `M`, `E` or `C`. Null before the first |
 | `trading_state` | string | state of the stock: `T`, `H`, `P` or `Q`. Null when none was sent yet |
 | `explained` | bool | true when it is expected at that moment, such as during a halt |
+
+## Comparing with expected results
+
+```
+uv run itchtools compare <folder of Parquet files> <folder of expected CSV files>
+```
+
+Prints `identical`, or the first ten differences and exits with 1. The expected folder holds
+`tob.csv`, `trades.csv` and `violations.csv`, with the columns of `quotes.parquet`,
+`trades.parquet` and `violations.parquet`. In them prices are whole numbers with four implied
+decimals (`100500` is $10.05) and an empty value means there is none.
+
+`ctest` takes every scenario in `tests/golden/` from `itchgen` to `compare`. Those tests need uv.
