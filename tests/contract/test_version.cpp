@@ -15,7 +15,7 @@ TEST(Version, LibraryAndPackageManifestAgree) {
   std::stringstream manifest;
   manifest << file.rdbuf();
 
-  const std::string expected = "\"version\": \"" + std::string(itch::version()) + "-broken\"";
+  const std::string expected = "\"version\": \"" + std::string(itch::version()) + "\"";
   EXPECT_NE(manifest.str().find(expected), std::string::npos) << "vcpkg.json lacks " << expected;
 }
 
