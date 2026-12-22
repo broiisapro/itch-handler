@@ -91,4 +91,11 @@ static_assert(static_cast<std::uint32_t>(itch::TradeRecord::kKind) == 2);
 static_assert(static_cast<std::uint32_t>(itch::SymbolRecord::kKind) == 3);
 static_assert(static_cast<std::uint32_t>(itch::ViolationRecord::kKind) == 4);
 
+// The same goes for the kinds of violation.
+static_assert(static_cast<int>(itch::ViolationKind::kUnknownOrder) == 1);
+static_assert(static_cast<int>(itch::ViolationKind::kTooManyShares) == 2);
+static_assert(static_cast<int>(itch::ViolationKind::kWrongStock) == 3);
+static_assert(static_cast<int>(itch::ViolationKind::kCrossedBook) == 4);
+static_assert(static_cast<int>(itch::ViolationKind::kDuplicateOrder) == 5);
+
 }  // namespace
