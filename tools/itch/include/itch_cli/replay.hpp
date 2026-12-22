@@ -100,14 +100,14 @@ class Replay {
 
   bool done() const { return done_; }
 
-  const book::BookCounts& book_counts() const { return books_.counts(); }
+  book::BookCounts book_counts() const { return books_.counts(); }
 
   // The counts of everything replayed so far. `truncated` says that the input was cut off.
   output::Summary summary(bool truncated) const {
     output::Summary summary = tally_;
     summary.truncated = truncated;
     summary.stocks = stocks_.count();
-    const book::BookCounts& counts = books_.counts();
+    const book::BookCounts counts = books_.counts();
     summary.orders_added = counts.orders_added;
     summary.orders_removed = counts.orders_removed;
     summary.orders_resting = counts.orders_resting;
