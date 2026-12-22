@@ -1,0 +1,197 @@
+#include <fcntl.h>
+#include <gtest/gtest.h>
+#include <unistd.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <iterator>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "itch/book/counts.hpp"
+#include "itch/handler.hpp"
+#include "itch_cli/run.hpp"
+#include "itchgen/writer.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// Stands in for the books: an order count and one quote for each add.
+template <class Sink>
+class CountingBooks : public itch::NullHandler {
+ public:
+  explicit CountingBooks(Sink& sink) : sink_(sink) {}
+  using NullHandler::on;
+  void on(const itch::AddOrder& m, const itch::MessageContext& context) {
+    ++counts_.orders_added;
+    sink_.on_quote({.ts = m.timestamp, .seq = context.sequence, .locate = m.stock_locate});
+  }
+  const itch::book::BookCounts& counts() const { return counts_; }
+
+ private:
+  Sink& sink_;
+  itch::book::BookCounts counts_;
+};
+
+struct Result {
+  int code = 0;
+  std::string out;
+  std::string err;
+};
+
+Result itch_command(const std::vector<std::string>& arguments) {
+  std::vector<const char*> argv = {"itch"};
+  for (const std::string& argument : arguments) {
+    argv.push_back(argument.c_str());
+  }
+  std::ostringstream out;
+  std::ostringstream err;
+  const int code =
+      itch::cli::run<CountingBooks>(static_cast<int>(argv.size()), argv.data(), out, err);
+  return {code, out.str(), err.str()};
+}
+
+std::string contents(const fs::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+class Command : public ::testing::Test {
+ protected:
+  static constexpr int kAdds = 2000;
+
+  void SetUp() override {
+    const auto* test = ::testing::UnitTest::GetInstance()->current_test_info();
+    dir_ = fs::path(::testing::TempDir()) / (std::string("itch-run-") + test->name());
+    fs::remove_all(dir_);
+    fs::create_directories(dir_);
+    day_ = (dir_ / "day.gz").string();
+    write_day(day_, itchgen::Compression::kGzip);
+  }
+  void TearDown() override { fs::remove_all(dir_); }
+
+  static void write_day(const std::string& path, itchgen::Compression compression) {
+    itchgen::StreamWriter stream(path, compression);
+    itch::StockDirectory directory;
+    directory.stock_locate = 1;
+    directory.stock.raw = {'A', 'B', 'C', ' ', ' ', ' ', ' ', ' '};
+    stream.write(directory);
+    for (int i = 0; i < kAdds; ++i) {
+      itch::AddOrder add;
+      add.stock_locate = 1;
+      add.timestamp = 34'200'000'000'000U + static_cast<std::uint64_t>(i);
+      add.order_reference_number = static_cast<std::uint64_t>(i) * 7919U;
+      add.stock = directory.stock;
+      stream.write(add);
+    }
+    stream.close();
+  }
+
+  std::string out(const char* name = "out") const { return (dir_ / name).string(); }
+  std::string summary(const char* name = "out") const {
+    return contents(dir_ / name / "summary.json");
+  }
+
+  fs::path dir_;
+  std::string day_;
+};
+
+TEST_F(Command, ReplaysAWholeStream) {
+  const Result result = itch_command({"replay", day_, "--out", out(), "--summary"});
+  EXPECT_EQ(result.code, 0) << result.err;
+  EXPECT_NE(result.out.find("  A  2000\n"), std::string::npos) << result.out;
+  EXPECT_EQ(result.out.find("truncated"), std::string::npos) << result.out;
+  EXPECT_NE(summary().find("\"truncated\": false"), std::string::npos);
+  EXPECT_NE(summary().find("\"messages_read\": 2001"), std::string::npos);
+  EXPECT_EQ(fs::file_size(dir_ / "out" / "tob.bin"), 16U + 2000U * 48U);
+}
+
+TEST_F(Command, ACutStreamStopsCleanly) {
+  fs::resize_file(day_, fs::file_size(day_) / 2);
+  const Result result = itch_command({"replay", day_, "--out", out()});
+  EXPECT_EQ(result.code, 0) << result.err;
+  EXPECT_EQ(result.out, "truncated stream: stopped cleanly\n");
+  EXPECT_NE(summary().find("\"truncated\": true"), std::string::npos);
+}
+
+TEST_F(Command, DamagedDataFailsAndLeavesNoSummary) {
+  std::fstream file(day_, std::ios::binary | std::ios::in | std::ios::out);
+  file.seekg(-8, std::ios::end);  // the checksum at the end of the gzip stream
+  const auto byte = static_cast<char>(file.get() ^ 0xFF);
+  file.seekp(-8, std::ios::end);
+  file.put(byte);
+  file.close();
+
+  const Result result = itch_command({"replay", day_, "--out", out()});
+  EXPECT_EQ(result.code, 1);
+  EXPECT_NE(result.err.find("damaged"), std::string::npos) << result.err;
+  EXPECT_FALSE(fs::exists(dir_ / "out" / "summary.json"));
+}
+
+TEST_F(Command, StandardInputGivesTheSameFolderAsTheFile) {
+  ASSERT_EQ(itch_command({"replay", day_, "--out", out("file")}).code, 0);
+
+  const int saved = dup(STDIN_FILENO);
+  const int input = open(day_.c_str(), O_RDONLY);
+  ASSERT_GE(input, 0);
+  dup2(input, STDIN_FILENO);
+  const Result result = itch_command({"replay", "-", "--out", out("stdin")});
+  dup2(saved, STDIN_FILENO);
+  close(input);
+  close(saved);
+
+  ASSERT_EQ(result.code, 0) << result.err;
+  for (const char* name :
+       {"tob.bin", "trades.bin", "symbols.bin", "violations.bin", "summary.json"}) {
+    EXPECT_EQ(contents(dir_ / "file" / name), contents(dir_ / "stdin" / name)) << name;
+  }
+}
+
+TEST_F(Command, PlainAndGzippedInputGiveTheSameFolder) {
+  const std::string plain = (dir_ / "day.itch").string();
+  write_day(plain, itchgen::Compression::kNone);
+  ASSERT_EQ(itch_command({"replay", day_, "--out", out("gz")}).code, 0);
+  ASSERT_EQ(itch_command({"replay", plain, "--out", out("plain")}).code, 0);
+  EXPECT_EQ(summary("gz"), summary("plain"));
+  EXPECT_EQ(contents(dir_ / "gz" / "tob.bin"), contents(dir_ / "plain" / "tob.bin"));
+}
+
+TEST_F(Command, MaxMessagesIsNotACutStream) {
+  const Result result = itch_command({"replay", day_, "--out", out(), "--max-messages", "10"});
+  EXPECT_EQ(result.code, 0) << result.err;
+  EXPECT_EQ(result.out, "");
+  EXPECT_NE(summary().find("\"messages_read\": 10,"), std::string::npos);
+}
+
+TEST_F(Command, AMissingInputFails) {
+  const Result result = itch_command({"replay", (dir_ / "none.gz").string(), "--out", out()});
+  EXPECT_EQ(result.code, 1);
+  EXPECT_NE(result.err.find("none.gz"), std::string::npos) << result.err;
+  EXPECT_FALSE(fs::exists(dir_ / "out"));
+}
+
+TEST_F(Command, AnUnusableOutputFolderFails) {
+  const Result result = itch_command({"replay", day_, "--out", day_ + "/below-a-file"});
+  EXPECT_EQ(result.code, 1);
+  EXPECT_NE(result.err.find("below-a-file"), std::string::npos) << result.err;
+}
+
+TEST_F(Command, WrongUsageExitsWithTwo) {
+  EXPECT_EQ(itch_command({}).code, 2);
+  EXPECT_EQ(itch_command({"replay", day_}).code, 2);
+  EXPECT_EQ(itch_command({"replay", day_, "--out", out(), "--from", "x"}).code, 2);
+  EXPECT_EQ(itch_command({"nonsense"}).code, 2);
+}
+
+TEST_F(Command, HelpIsNotAFailure) {
+  const Result result = itch_command({"replay", "--help"});
+  EXPECT_EQ(result.code, 0);
+  EXPECT_NE(result.out.find("--max-messages"), std::string::npos) << result.out;
+}
+
+}  // namespace
