@@ -4,11 +4,13 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "itch/book/counts.hpp"
 #include "itch/book/order_books.hpp"
+#include "itch/book/reconcile.hpp"
 #include "itch/book/sink.hpp"
 #include "itch/handler.hpp"
 #include "itch/records.hpp"
@@ -167,6 +169,9 @@ class BookBuilder : public NullHandler {
   std::uint64_t volume(std::uint16_t locate) const { return stocks_[locate].volume; }
 
   const OrderBooks& books() const { return books_; }
+
+  // For the end of a stream: whether the counts and the books agree. Empty when they do. Slow.
+  std::string find_problem() const { return book::find_problem(counts(), books_); }
 
  private:
   static constexpr std::size_t kStocks = std::size_t{std::numeric_limits<std::uint16_t>::max()} + 1;
