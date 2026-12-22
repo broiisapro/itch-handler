@@ -1,0 +1,21 @@
+# While a stock is halted (H) or in its quotation-only period (Q), orders still arrive and can
+# cross the book. That is explained, also in market hours.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: S, shares: 100, price: 10.05}    # 6
+  - {type: H, time: "10:00:00", stock: ABC, trading_state: H, reason: T1}                  # 7
+  - {type: A, time: "10:00:01", stock: ABC, ref: 3, side: B, shares: 50, price: 10.10}
+  # 8: bid above ask while halted.
+  - {type: D, time: "10:00:02", stock: ABC, ref: 3}        # 9: uncrossed
+  - {type: H, time: "10:00:03", stock: ABC, trading_state: Q}                              # 10
+  - {type: A, time: "10:00:04", stock: ABC, ref: 4, side: S, shares: 70, price: 9.95}
+  # 11: ask below bid in the quotation-only period.
+  - {type: D, time: "10:00:05", stock: ABC, ref: 4}        # 12: uncrossed
+  - {type: H, time: "10:00:06", stock: ABC, trading_state: T}                              # 13
+  - {type: A, time: "10:00:07", stock: ABC, ref: 5, side: B, shares: 10, price: 10.01}     # 14

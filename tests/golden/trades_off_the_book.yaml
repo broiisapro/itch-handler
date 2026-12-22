@@ -1,0 +1,19 @@
+# P, Q and B are passed on as trades and never change the book. B breaks an earlier trade by its
+# match number: its row has no shares, no price and no side, and doesn't count towards volume.
+# The last delete shows that the 60 shares were still there.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: S, shares: 100, price: 10.05}    # 6
+  - {type: P, time: "09:30:03", stock: ABC, shares: 500, price: 10.02, match: 1}           # 7
+  - {type: E, time: "09:30:04", stock: ABC, ref: 1, shares: 40, match: 2}                  # 8: 60
+  - {type: B, time: "09:30:05", stock: ABC, match: 2}     # 9: the execution is broken, 60 stay 60
+  - {type: Q, time: "09:30:06", stock: ABC, shares: 1000, price: 10.03, match: 3, cross_type: H}
+  # 10: a cross, more shares than the book holds.
+  - {type: B, time: "09:30:07", stock: ABC, match: 1}     # 11: the hidden trade is broken
+  - {type: D, time: "09:30:08", stock: ABC, ref: 1}       # 12

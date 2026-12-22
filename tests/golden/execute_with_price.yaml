@@ -1,0 +1,18 @@
+# C takes shares off an order at another price than the order's. The trade is at the price in the
+# message. With printable N the book changes in the same way, but the trade doesn't count towards
+# volume, so its row says false.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 300, price: 10.00}    # 5
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: S, shares: 400, price: 10.04}    # 6
+  - {type: C, time: "09:30:03", stock: ABC, ref: 1, shares: 100, match: 1, printable: "Y", price: 10.01}
+  # 7: 300 - 100 = 200 bid. Traded at 10.01, not at 10.00.
+  - {type: C, time: "09:30:04", stock: ABC, ref: 2, shares: 150, match: 2, printable: "N", price: 10.02}
+  # 8: 400 - 150 = 250 offered.
+  - {type: C, time: "09:30:05", stock: ABC, ref: 1, shares: 200, match: 3, printable: "N", price: 9.98}
+  # 9: the rest of order 1. No bids are left.
