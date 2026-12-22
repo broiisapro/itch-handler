@@ -4,8 +4,10 @@
 #include <cstdint>
 #include <ostream>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "itch/messages.hpp"
@@ -217,42 +219,36 @@ TEST(Messages, SizesTypesAndOffsetsMatchTheSpecification) {
   }
 }
 
-// A name in kFields could point at the wrong member of the same type. Give every member its own
-// value through kFields, then read a few back by name.
-template <class Message>
-void number_the_integers(Message& message) {
-  std::apply(
-      [&]<class... Members>(const itch::Field<Message, Members>&... field) {
-        const auto set = [&]<class Member>(const itch::Field<Message, Member>& one) {
-          if constexpr (kind_of<Member>() == kInteger) {
-            message.*one.member = static_cast<Member>(one.offset);
-          } else if constexpr (kind_of<Member>() != kAlpha) {
-            (message.*one.member).raw = static_cast<decltype(Member::raw)>(one.offset);
-          }
-        };
-        (set(field), ...);
-      },
-      Message::kFields);
+// The name of a struct member as the compiler spells it, taken from the text of this function's
+// own signature: "... [Member = &itch::OrderExecuted::match_number]".
+template <auto Member>
+constexpr std::string_view member_name() {
+  std::string_view text = __PRETTY_FUNCTION__;
+  text.remove_suffix(1);
+  return text.substr(text.rfind(':') + 1);
+}
+static_assert(member_name<&itch::OrderExecuted::match_number>() == "match_number");
+
+template <class Message, std::size_t I>
+void expect_named_member() {
+  constexpr auto kField = std::get<I>(Message::kFields);
+  EXPECT_EQ(member_name<kField.member>(), kField.name) << "in message " << Message::kType;
 }
 
-TEST(Messages, FieldsPointAtTheMembersTheyName) {
-  itch::OrderReplace replace;
-  number_the_integers(replace);
-  EXPECT_EQ(replace.stock_locate, 1);
-  EXPECT_EQ(replace.tracking_number, 3);
-  EXPECT_EQ(replace.timestamp, 5U);
-  EXPECT_EQ(replace.original_order_reference_number, 11U);
-  EXPECT_EQ(replace.new_order_reference_number, 19U);
-  EXPECT_EQ(replace.shares, 27U);
-  EXPECT_EQ(replace.price.raw, 31U);
-
-  itch::NetOrderImbalance noii;
-  number_the_integers(noii);
-  EXPECT_EQ(noii.paired_shares, 11U);
-  EXPECT_EQ(noii.imbalance_shares, 19U);
-  EXPECT_EQ(noii.far_price.raw, 36U);
-  EXPECT_EQ(noii.near_price.raw, 40U);
-  EXPECT_EQ(noii.current_reference_price.raw, 44U);
+template <class Message, std::size_t... I>
+void expect_named_members(std::index_sequence<I...>) {
+  (expect_named_member<Message, I>(), ...);
 }
+
+template <class... Messages>
+void expect_named_members(itch::MessageList<Messages...>) {
+  (expect_named_members<Messages>(
+       std::make_index_sequence<std::tuple_size_v<decltype(Messages::kFields)>>{}),
+   ...);
+}
+
+// An entry of kFields could have the right name and offset, and point at another member of the
+// same type.
+TEST(Messages, EveryFieldPointsAtTheMemberItNames) { expect_named_members(itch::AllMessages{}); }
 
 }  // namespace
