@@ -1,0 +1,190 @@
+# What a decoder must find in every_message.yaml: one entry per message, in the same order, with
+# every field of its struct. Typed by hand from that scenario, not copied from any program.
+#
+# How values are written, and how each was worked out:
+#   numbers      as in the scenario
+#   prices       whole numbers in the feed's units: Price(4) is dollars x 10,000, and Price(8),
+#                only in V, is dollars x 100,000,000. 123.4567 is 1234567
+#   timestamp    nanoseconds since midnight: (hours x 3600 + minutes x 60 + seconds) x 10^9 plus
+#                the decimals. 03:00:00        = 10,800 s -> 10800000000000
+#                              09:30:00.000000001  = 34,200 s -> 34200000000001
+#                              12:34:56.789012345  = 45,296 s -> 45296789012345
+#                              23:59:59.999999999  = 86,399 s -> 86399999999999
+#   text         without the spaces that pad it on the wire. A single blank letter is " "
+#   stock_locate from the stocks list: A 1, BB 258, ZVZZT 3, NEWCO 4, LONGNAME 65535. S, V and W
+#                are about no stock and K always sends 0
+
+# Section 1.1. Start of messages. No stock, so locate 0.
+- {type: S, stock_locate: 0, tracking_number: 0, timestamp: 10800000000000, event_code: O}
+
+# 1.2.1. A one-letter name. The time is that of the message before.
+- {type: R, stock_locate: 1, tracking_number: 258, timestamp: 10800000000000, stock: A,
+   market_category: Q, financial_status_indicator: "N", round_lot_size: 100,
+   round_lots_only: "N", issue_classification: C, issue_sub_type: Z, authenticity: P,
+   short_sale_threshold_indicator: "N", ipo_flag: " ", luld_reference_price_tier: "1",
+   etp_flag: "Y", etp_leverage_factor: 16909060, inverse_indicator: "N"}
+
+# 1.2.2. Reason T1 is two letters and two spaces on the wire.
+- {type: H, stock_locate: 258, tracking_number: 0, timestamp: 10800000000000, stock: BB,
+   trading_state: T, reserved: " ", reason: T1}
+
+# 1.2.3.
+- {type: "Y", stock_locate: 3, tracking_number: 0, timestamp: 10800000000000, stock: ZVZZT,
+   reg_sho_action: "2"}
+
+# 1.2.4.
+- {type: L, stock_locate: 1, tracking_number: 0, timestamp: 10800000000000, mpid: NSDQ, stock: A,
+   primary_market_maker: "Y", market_maker_mode: P, market_participant_state: A}
+
+# 1.2.5.1. Price(8): 1.00000001 x 10^8, 4500.5 x 10^8 and 0.00000001 x 10^8.
+- {type: V, stock_locate: 0, tracking_number: 0, timestamp: 10800000000000, level_1: 100000001,
+   level_2: 450050000000, level_3: 1}
+
+# 1.2.5.2.
+- {type: W, stock_locate: 0, tracking_number: 0, timestamp: 10800000000000, breached_level: "2"}
+
+# 1.2.6. Locate 0 although a stock is named. 10:00:00 is 36,000 seconds. 25.5 x 10,000.
+- {type: K, stock_locate: 0, tracking_number: 0, timestamp: 10800000000000, stock: NEWCO,
+   ipo_quotation_release_time: 36000, ipo_quotation_release_qualifier: A, ipo_price: 255000}
+
+# 1.2.7. 10, 11.0001 and 8.9999, each x 10,000.
+- {type: J, stock_locate: 1, tracking_number: 0, timestamp: 10800000000000, stock: A,
+   auction_collar_reference_price: 100000, upper_auction_collar_price: 110001,
+   lower_auction_collar_price: 89999, auction_collar_extension: 16909060}
+
+# 1.2.8. A lower case h.
+- {type: h, stock_locate: 258, tracking_number: 0, timestamp: 10800000000000, stock: BB,
+   market_code: B, operational_halt_action: H}
+
+# 1.3.1. 123.4567 x 10,000.
+- {type: A, stock_locate: 1, tracking_number: 258, timestamp: 34200000000001,
+   order_reference_number: 72623859790382856, buy_sell_indicator: B, shares: 16909060, stock: A,
+   price: 1234567}
+
+# 1.3.2. 0.0001, the smallest price, is 1.
+- {type: F, stock_locate: 258, tracking_number: 0, timestamp: 34200000000001,
+   order_reference_number: 2, buy_sell_indicator: S, shares: 100, stock: BB, price: 1,
+   attribution: NSDQ}
+
+# 1.4.1.
+- {type: E, stock_locate: 1, tracking_number: 0, timestamp: 34200000000001,
+   order_reference_number: 72623859790382856, executed_shares: 258, match_number: 1000000000001}
+
+# 1.4.2. 199999.9999 x 10,000.
+- {type: C, stock_locate: 1, tracking_number: 0, timestamp: 34200000000001,
+   order_reference_number: 72623859790382856, executed_shares: 259,
+   match_number: 987654321987654321, printable: "N", execution_price: 1999999999}
+
+# 1.4.3.
+- {type: X, stock_locate: 1, tracking_number: 0, timestamp: 34200000000001,
+   order_reference_number: 72623859790382856, cancelled_shares: 260}
+
+# 1.4.4.
+- {type: D, stock_locate: 258, tracking_number: 0, timestamp: 34200000000001,
+   order_reference_number: 2}
+
+# 1.4.5. 124.0005 x 10,000.
+- {type: U, stock_locate: 1, tracking_number: 0, timestamp: 34200000000001,
+   original_order_reference_number: 72623859790382856,
+   new_order_reference_number: 1234567890123456789, shares: 261, price: 1240005}
+
+# 1.5.1. The order number is always 0 and the side always B. 7.25 x 10,000.
+- {type: P, stock_locate: 3, tracking_number: 0, timestamp: 45296789012345,
+   order_reference_number: 0, buy_sell_indicator: B, shares: 500, stock: ZVZZT, price: 72500,
+   match_number: 3}
+
+# 1.5.2. 5,000,000,000 shares don't fit in 4 bytes. 123.45 x 10,000.
+- {type: Q, stock_locate: 1, tracking_number: 0, timestamp: 45296789012345, shares: 5000000000,
+   stock: A, cross_price: 1234500, match_number: 4, cross_type: C}
+
+# 1.5.3.
+- {type: B, stock_locate: 1, tracking_number: 0, timestamp: 45296789012345, match_number: 3}
+
+# 1.6. 2^32 and 2^33 shares. 1.0001, 2.0002 and 3.0003, each x 10,000.
+- {type: I, stock_locate: 1, tracking_number: 0, timestamp: 45296789012345,
+   paired_shares: 4294967296, imbalance_shares: 8589934592, imbalance_direction: S, stock: A,
+   far_price: 10001, near_price: 20002, current_reference_price: 30003, cross_type: O,
+   price_variation_indicator: L}
+
+# 1.7.
+- {type: "N", stock_locate: 258, tracking_number: 0, timestamp: 45296789012345, stock: BB,
+   interest_flag: A}
+
+# 1.8. 8, 18, 10, 9 and 11, each x 10,000.
+- {type: O, stock_locate: 4, tracking_number: 0, timestamp: 45296789012345, stock: NEWCO,
+   open_eligibility_status: "Y", minimum_allowable_price: 80000, maximum_allowable_price: 180000,
+   near_execution_price: 100000, near_execution_time: 34200000000000,
+   lower_price_range_collar: 90000, upper_price_range_collar: 110000}
+
+# From here on the largest values. The most that 2, 4 and 8 bytes hold are 2^16 - 1 = 65535,
+# 2^32 - 1 = 4294967295 and 2^64 - 1 = 18446744073709551615. A Price(4) of 429496.7295 is the
+# largest 4-byte number, and 184467440737.09551615 the largest 8-byte Price(8).
+
+- {type: S, stock_locate: 0, tracking_number: 65535, timestamp: 86399999999999, event_code: C}
+
+# Letters left out of a stock directory are blank.
+- {type: R, stock_locate: 65535, tracking_number: 65535, timestamp: 86399999999999,
+   stock: LONGNAME, market_category: " ", financial_status_indicator: " ",
+   round_lot_size: 4294967295, round_lots_only: " ", issue_classification: " ",
+   issue_sub_type: "", authenticity: " ", short_sale_threshold_indicator: " ", ipo_flag: " ",
+   luld_reference_price_tier: " ", etp_flag: " ", etp_leverage_factor: 4294967295,
+   inverse_indicator: " "}
+
+- {type: V, stock_locate: 0, tracking_number: 65535, timestamp: 86399999999999,
+   level_1: 18446744073709551615, level_2: 18446744073709551615, level_3: 18446744073709551615}
+
+# 23:59:59 is 86,399 seconds.
+- {type: K, stock_locate: 0, tracking_number: 0, timestamp: 86399999999999, stock: LONGNAME,
+   ipo_quotation_release_time: 86399, ipo_quotation_release_qualifier: C, ipo_price: 4294967295}
+
+- {type: J, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999, stock: LONGNAME,
+   auction_collar_reference_price: 4294967295, upper_auction_collar_price: 4294967295,
+   lower_auction_collar_price: 4294967295, auction_collar_extension: 4294967295}
+
+- {type: A, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   order_reference_number: 18446744073709551615, buy_sell_indicator: S, shares: 4294967295,
+   stock: LONGNAME, price: 4294967295}
+
+- {type: F, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   order_reference_number: 18446744073709551614, buy_sell_indicator: B, shares: 4294967295,
+   stock: LONGNAME, price: 4294967295, attribution: ZZZZ}
+
+- {type: E, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   order_reference_number: 18446744073709551615, executed_shares: 4294967295,
+   match_number: 18446744073709551615}
+
+- {type: C, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   order_reference_number: 18446744073709551614, executed_shares: 4294967295,
+   match_number: 18446744073709551615, printable: "Y", execution_price: 4294967295}
+
+- {type: X, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   order_reference_number: 18446744073709551615, cancelled_shares: 4294967295}
+
+- {type: D, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   order_reference_number: 18446744073709551615}
+
+- {type: U, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   original_order_reference_number: 18446744073709551615,
+   new_order_reference_number: 18446744073709551613, shares: 4294967295, price: 4294967295}
+
+- {type: P, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   order_reference_number: 0, buy_sell_indicator: B, shares: 4294967295, stock: LONGNAME,
+   price: 4294967295, match_number: 18446744073709551615}
+
+- {type: Q, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   shares: 18446744073709551615, stock: LONGNAME, cross_price: 4294967295,
+   match_number: 18446744073709551615, cross_type: H}
+
+- {type: B, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   match_number: 18446744073709551615}
+
+- {type: I, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999,
+   paired_shares: 18446744073709551615, imbalance_shares: 18446744073709551615,
+   imbalance_direction: P, stock: LONGNAME, far_price: 4294967295, near_price: 4294967295,
+   current_reference_price: 4294967295, cross_type: A, price_variation_indicator: " "}
+
+- {type: O, stock_locate: 65535, tracking_number: 0, timestamp: 86399999999999, stock: LONGNAME,
+   open_eligibility_status: "N", minimum_allowable_price: 4294967295,
+   maximum_allowable_price: 4294967295, near_execution_price: 4294967295,
+   near_execution_time: 18446744073709551615, lower_price_range_collar: 4294967295,
+   upper_price_range_collar: 4294967295}
