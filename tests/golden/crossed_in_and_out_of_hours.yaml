@@ -1,0 +1,24 @@
+# The same crossed book before the open, in market hours and after the close. Only the one in
+# market hours is unexplained. A locked book, where bid and ask are equal, is no violation.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "04:00:00", event: S}                  # 4
+  - {type: A, time: "08:00:00", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "08:00:01", stock: ABC, ref: 2, side: S, shares: 100, price: 9.90}
+  # 6: crossed before the open.
+  - {type: D, time: "08:00:02", stock: ABC, ref: 2}        # 7
+  - {type: S, time: "09:30:00", event: Q}                  # 8
+  - {type: A, time: "09:30:01", stock: ABC, ref: 3, side: S, shares: 100, price: 10.00}
+  # 9: locked at 10.00.
+  - {type: D, time: "09:30:02", stock: ABC, ref: 3}        # 10
+  - {type: A, time: "09:30:03", stock: ABC, ref: 4, side: S, shares: 100, price: 9.99}
+  # 11: crossed in market hours.
+  - {type: D, time: "09:30:04", stock: ABC, ref: 4}        # 12
+  - {type: S, time: "16:00:00", event: M}                  # 13
+  - {type: A, time: "16:00:01", stock: ABC, ref: 5, side: S, shares: 100, price: 9.50}
+  # 14: crossed after the close.
+  - {type: D, time: "16:00:02", stock: ABC, ref: 5}        # 15

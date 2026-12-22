@@ -1,0 +1,24 @@
+# U removes an order and adds a new one with a new number, price and size. The stock and the side
+# stay. The new order can be replaced and executed like any other, and each change is one row, never
+# a row for the removal and another for the add.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: S, shares: 100, price: 10.10}    # 6
+  - {type: U, time: "09:30:03", stock: ABC, ref: 1, new_ref: 3, shares: 150, price: 10.02}
+  # 7: order 1 is gone, order 3 bids 150 at 10.02.
+  - {type: E, time: "09:30:04", stock: ABC, ref: 3, shares: 50, match: 1}
+  # 8: 150 - 50 = 100. A bid, because order 1 was one.
+  - {type: U, time: "09:30:05", stock: ABC, ref: 3, new_ref: 4, shares: 80, price: 9.97}
+  # 9: replacing the replacement. 80 at 9.97.
+  - {type: E, time: "09:30:06", stock: ABC, ref: 4, shares: 80, match: 2}
+  # 10: all of it. No bids are left.
+  - {type: U, time: "09:30:07", stock: ABC, ref: 2, new_ref: 5, shares: 60, price: 10.08}
+  # 11: the ask moves to 10.08 with 60.
+  - {type: E, time: "09:30:08", stock: ABC, ref: 5, shares: 60, match: 3}
+  # 12: a sale. The book is empty.

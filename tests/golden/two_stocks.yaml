@@ -1,0 +1,19 @@
+# Each stock has its own book. The same prices and interleaved messages don't mix, and an ask of
+# one stock below a bid of another doesn't cross anything.
+stocks: {ABC: 1, XYZ: 2}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: R, stock: XYZ}                                  # 3
+  - {type: H, stock: ABC, trading_state: T}                # 4
+  - {type: H, stock: XYZ, trading_state: T}                # 5
+  - {type: S, time: "09:30:00", event: Q}                  # 6
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 7
+  - {type: A, time: "09:30:02", stock: XYZ, ref: 2, side: B, shares: 200, price: 10.00}    # 8
+  - {type: A, time: "09:30:03", stock: XYZ, ref: 3, side: S, shares: 300, price: 10.01}    # 9
+  - {type: A, time: "09:30:04", stock: ABC, ref: 4, side: S, shares: 400, price: 20.00}    # 10
+  - {type: E, time: "09:30:05", stock: XYZ, ref: 2, shares: 200, match: 1}                 # 11
+  - {type: D, time: "09:30:06", stock: ABC, ref: 1}                                        # 12
+  - {type: U, time: "09:30:07", stock: ABC, ref: 4, new_ref: 5, shares: 10, price: 10.00}
+  # 13: ABC offers at 10.00. XYZ is unchanged.

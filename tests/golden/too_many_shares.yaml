@@ -1,0 +1,20 @@
+# A message that takes more shares than the order has: the order is removed, never left with a
+# huge number, and the violation is recorded. The trade of such an E is written as the message
+# says (message 9). Nothing explains this kind.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: B, shares: 100, price: 9.99}     # 6: behind
+  - {type: X, time: "09:30:03", stock: ABC, ref: 1, shares: 150}
+  # 7: 150 of 100. Order 1 is gone, 9.99 is the best bid.
+  - {type: A, time: "09:30:04", stock: ABC, ref: 3, side: S, shares: 50, price: 10.05}     # 8
+  - {type: E, time: "09:30:05", stock: ABC, ref: 3, shares: 51, match: 1}
+  # 9: 51 of 50. No asks are left.
+  - {type: X, time: "09:30:06", stock: ABC, ref: 1, shares: 1}
+  # 10: order 1 really is gone: it's an unknown order now, and nothing changes.
+  - {type: E, time: "09:30:07", stock: ABC, ref: 2, shares: 100, match: 2}                 # 11

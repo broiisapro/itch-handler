@@ -1,0 +1,35 @@
+# A and F add orders, D removes them. A quote row appears only when the best bid or the best ask
+# changes, in price or size. Sizes are all the shares at the best price.
+#
+# No row for messages 8, 10 and 12: they add or remove an order behind the best price.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}
+  # 5: the first bid. Nobody is selling, so the ask is empty.
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: S, shares: 200, price: 10.05}
+  # 6: the first ask.
+  - {type: F, time: "09:30:03", stock: ABC, ref: 3, side: B, shares: 50, price: 10.00, attribution: NSDQ}
+  # 7: joins the best bid: 100 + 50.
+  - {type: A, time: "09:30:04", stock: ABC, ref: 4, side: B, shares: 300, price: 9.99}
+  # 8: below the best bid.
+  - {type: A, time: "09:30:05", stock: ABC, ref: 5, side: B, shares: 10, price: 10.01}
+  # 9: a better bid.
+  - {type: A, time: "09:30:06", stock: ABC, ref: 6, side: S, shares: 40, price: 10.10}
+  # 10: above the best ask.
+  - {type: D, time: "09:30:07", stock: ABC, ref: 5}
+  # 11: the best bid goes, 10.00 with 150 is the best again.
+  - {type: D, time: "09:30:08", stock: ABC, ref: 4}
+  # 12: behind the best.
+  - {type: D, time: "09:30:09", stock: ABC, ref: 1}
+  # 13: 150 - 100.
+  - {type: D, time: "09:30:10", stock: ABC, ref: 3}
+  # 14: no bids are left.
+  - {type: D, time: "09:30:11", stock: ABC, ref: 2}
+  # 15: the next ask is 10.10.
+  - {type: D, time: "09:30:12", stock: ABC, ref: 6}
+  # 16: the book is empty.

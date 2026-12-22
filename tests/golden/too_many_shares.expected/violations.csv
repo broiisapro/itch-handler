@@ -1,0 +1,4 @@
+ts,seq,locate,stock,order_ref,kind,session,trading_state,explained
+34203000000000,7,1,ABC,1,too_many_shares,Q,T,false
+34205000000000,9,1,ABC,3,too_many_shares,Q,T,false
+34206000000000,10,1,ABC,1,unknown_order,Q,T,false
