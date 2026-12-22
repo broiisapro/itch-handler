@@ -25,14 +25,32 @@ def build_parser() -> argparse.ArgumentParser:
     to_parquet.add_argument("source", metavar="in", type=Path, help="the folder a replay wrote")
     to_parquet.add_argument("target", metavar="out", type=Path, help="the folder for the files")
     to_parquet.set_defaults(run=run_to_parquet)
+
+    compare = commands.add_parser(
+        "compare",
+        help="compare Parquet files with expected results",
+        description="Prints identical, or the first ten differences and exits with 1.",
+    )
+    compare.add_argument("actual", metavar="parquet", type=Path, help="what to-parquet wrote")
+    compare.add_argument("expected", type=Path, help="a folder of expected CSV files")
+    compare.set_defaults(run=run_compare)
     return parser
 
 
-def run_to_parquet(args: argparse.Namespace) -> None:
+def run_compare(args: argparse.Namespace) -> int:
+    from itchtools.compare import compare
+
+    found = compare(args.actual, args.expected)
+    print("\n".join(found) if found else "identical")
+    return 1 if found else 0
+
+
+def run_to_parquet(args: argparse.Namespace) -> int:
     # Imported here so that --help and --version don't load PyArrow.
     from itchtools import parquet
 
     parquet.convert(args.source, args.target)
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -42,8 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("no command given")
 
     try:
-        args.run(args)
+        return args.run(args)
     except (BadInput, OSError) as error:
         print(f"itchtools: {error}", file=sys.stderr)
         return 1
-    return 0
