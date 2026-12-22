@@ -25,6 +25,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # Some tests hand the C++ output to the Python tools.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          cache-dependency-glob: py/uv.lock
       - run: cmake --preset release
       - run: cmake --build --preset release
       - run: ctest --preset release
@@ -41,6 +47,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # Some tests hand the C++ output to the Python tools.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          cache-dependency-glob: py/uv.lock
       - run: cmake --preset asan
       - run: cmake --build --preset asan
       - run: ctest --preset asan
