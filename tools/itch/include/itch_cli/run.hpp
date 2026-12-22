@@ -8,16 +8,13 @@
 #include "itch/feed/reader.hpp"
 #include "itch/feed/replay.hpp"
 #include "itch/output/writer.hpp"
+#include "itch_cli/bench.hpp"
+#include "itch_cli/exit_codes.hpp"
 #include "itch_cli/options.hpp"
 #include "itch_cli/replay.hpp"
 #include "itch_cli/report.hpp"
 
 namespace itch::cli {
-
-// The exit codes of the program.
-inline constexpr int kSucceeded = 0;
-inline constexpr int kFailed = 1;
-inline constexpr int kWrongUsage = 2;
 
 // Runs one replay. A cut-off input is not a failure; damaged input and output that can't be
 // written are, and then there is no summary.json.
@@ -64,11 +61,21 @@ int run(int argc, const char* const* argv, std::ostream& out, std::ostream& err)
   CLI::App app{"Reads Nasdaq TotalView-ITCH 5.0 and rebuilds the order books", "itch"};
   ReplayOptions options;
   add_replay_command(app, options);
+  BenchOptions bench_options;
+  const CLI::App* bench = add_bench_command(app, bench_options);
+  std::string stats_input;
+  const CLI::App* stats = add_stats_command(app, stats_input);
   try {
     app.parse(argc, argv);
   } catch (const CLI::ParseError& error) {
     // --help arrives here too, with exit code 0.
     return app.exit(error, out, err) == 0 ? kSucceeded : kWrongUsage;
+  }
+  if (bench->parsed()) {
+    return run_bench(bench_options, out, err);
+  }
+  if (stats->parsed()) {
+    return run_stats(stats_input, out, err);
   }
   return run_replay<Books>(options, out, err);
 }
