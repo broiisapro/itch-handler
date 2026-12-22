@@ -21,6 +21,14 @@ void types(std::ostream& out, const output::Summary& summary, MessageList<Messag
 
 }  // namespace
 
+void report_messages(std::ostream& out, const output::Summary& summary) {
+  out << "messages by type:\n";
+  types(out, summary, AllMessages{});
+  out << "messages read: " << summary.messages_read << " (" << summary.bytes_read << " bytes)\n"
+      << "unknown messages: " << summary.unknown_messages << '\n'
+      << "malformed messages: " << summary.malformed_messages << '\n';
+}
+
 void report(std::ostream& out, const output::Summary& summary, std::uint64_t unexplained,
             bool full) {
   if (summary.truncated) {
@@ -29,14 +37,10 @@ void report(std::ostream& out, const output::Summary& summary, std::uint64_t une
   if (!full) {
     return;
   }
-  out << "messages by type:\n";
-  types(out, summary, AllMessages{});
-  out << "messages read: " << summary.messages_read << " (" << summary.bytes_read << " bytes)\n"
-      << "unknown messages: " << summary.unknown_messages << '\n'
-      << "malformed messages: " << summary.malformed_messages << '\n'
-      << "stocks: " << summary.stocks << '\n'
+  report_messages(out, summary);
+  out << "stocks: " << summary.stocks << '\n'
       << "orders added: " << summary.orders_added << ", removed: " << summary.orders_removed
-      << ", resting: " << summary.orders_resting << '\n'
+      << ", resting: " << summary.orders_resting << ", refused: " << summary.orders_refused << '\n'
       << "locked books: " << summary.locked_books << '\n'
       << "unexplained invariant violations (continuous session): " << unexplained << '\n';
 }
