@@ -1,0 +1,28 @@
+[project]
+name = "itchtools"
+version = "0.1.0"
+description = "Turns the output of itch replay into Parquet files and reports"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["pyarrow>=27.0.0"]
+
+[project.scripts]
+itchtools = "itchtools.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9.2.0", "ruff>=0.17.8"]
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.15"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
