@@ -1,0 +1,7 @@
+#include "itch/version.hpp"
+
+namespace itch {
+
+std::string_view version() noexcept { return "@PROJECT_VERSION@"; }
+
+}  // namespace itch
