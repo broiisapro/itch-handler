@@ -1,0 +1,24 @@
+# Replaces that move shares within a price level, to a worse one and to a better one. A replace
+# that leaves the best price and size as they were writes no row (message 8). The new order joins
+# the back of the queue, which these files can't show.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: B, shares: 200, price: 10.00}    # 6: 300
+  - {type: A, time: "09:30:03", stock: ABC, ref: 3, side: B, shares: 50, price: 9.99}      # 7: behind
+  - {type: U, time: "09:30:04", stock: ABC, ref: 1, new_ref: 4, shares: 100, price: 10.00}
+  # 8: same price, same size: still 300.
+  - {type: U, time: "09:30:05", stock: ABC, ref: 2, new_ref: 5, shares: 120, price: 10.00}
+  # 9: 100 + 120 = 220.
+  - {type: U, time: "09:30:06", stock: ABC, ref: 4, new_ref: 6, shares: 100, price: 9.98}
+  # 10: order 4 leaves the best level: 120.
+  - {type: U, time: "09:30:07", stock: ABC, ref: 5, new_ref: 7, shares: 120, price: 9.99}
+  # 11: the 10.00 level is empty. At 9.99: order 3 (50) and order 7 (120) = 170.
+  - {type: U, time: "09:30:08", stock: ABC, ref: 6, new_ref: 8, shares: 100, price: 10.01}
+  # 12: from behind to the best.
+  - {type: D, time: "09:30:09", stock: ABC, ref: 8}                                        # 13

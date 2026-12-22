@@ -1,0 +1,15 @@
+# An order's stock locate must match the message's. The cancel below names an order of ABC under
+# XYZ. The order is behind the best bid of ABC and XYZ has no orders, so no quote changes whatever
+# is done with the cancel. The violation carries the locate of the message.
+stocks: {ABC: 1, XYZ: 2}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: R, stock: XYZ}                                  # 3
+  - {type: H, stock: ABC, trading_state: T}                # 4
+  - {type: H, stock: XYZ, trading_state: T}                # 5
+  - {type: S, time: "09:30:00", event: Q}                  # 6
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 7
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: B, shares: 100, price: 9.00}     # 8: behind
+  - {type: X, time: "09:30:03", stock: XYZ, ref: 2, shares: 10}                            # 9

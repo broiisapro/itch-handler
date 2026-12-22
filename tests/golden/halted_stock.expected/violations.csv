@@ -1,0 +1,3 @@
+ts,seq,locate,stock,order_ref,kind,session,trading_state,explained
+36001000000000,8,1,ABC,3,crossed_book,Q,H,true
+36004000000000,11,1,ABC,4,crossed_book,Q,Q,true

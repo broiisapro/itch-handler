@@ -1,0 +1,4 @@
+ts,seq,locate,stock,kind,match,shares,price,side,printable,cross_type
+34204000000000,8,1,ABC,E,1,50,100200,B,true,
+34206000000000,10,1,ABC,E,2,80,99700,B,true,
+34208000000000,12,1,ABC,E,3,60,100800,S,true,

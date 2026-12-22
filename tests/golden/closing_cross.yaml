@@ -1,0 +1,24 @@
+# The close: the end of market hours, the auction fills as C with printable N, one Q for the whole
+# size, and the orders that are left are deleted. A cross can be broken like any trade.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "15:55:00", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "15:55:01", stock: ABC, ref: 2, side: S, shares: 300, price: 10.06}    # 6
+  - {type: A, time: "15:55:02", stock: ABC, ref: 3, side: S, shares: 100, price: 10.10}    # 7: behind
+  - {type: I, time: "15:59:00", stock: ABC, paired_shares: 100, imbalance_shares: 0,
+     imbalance_direction: "N", far_price: 10.03, near_price: 10.03,
+     current_reference_price: 10.03, cross_type: C}        # 8
+  - {type: S, time: "16:00:00", event: M}                  # 9
+  - {type: C, stock: ABC, ref: 2, shares: 100, match: 1, printable: "N", price: 10.03}
+  # 10: 300 - 100 = 200 offered.
+  - {type: C, stock: ABC, ref: 1, shares: 100, match: 2, printable: "N", price: 10.03}
+  # 11: the only bid is filled.
+  - {type: Q, stock: ABC, shares: 100, price: 10.03, match: 3, cross_type: C}              # 12
+  - {type: D, time: "16:00:01", stock: ABC, ref: 2}        # 13
+  - {type: D, time: "16:00:02", stock: ABC, ref: 3}        # 14
+  - {type: B, time: "16:00:03", stock: ABC, match: 3}      # 15

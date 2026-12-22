@@ -1,0 +1,17 @@
+# X takes some shares off an order. When it takes the last ones, the order is gone, and so is its
+# price level when it was alone there.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: B, shares: 100, price: 9.99}     # 6: behind
+  - {type: X, time: "09:30:03", stock: ABC, ref: 1, shares: 30}     # 7: 100 - 30 = 70
+  - {type: X, time: "09:30:04", stock: ABC, ref: 1, shares: 70}     # 8: down to 0, 9.99 is best
+  - {type: A, time: "09:30:05", stock: ABC, ref: 3, side: S, shares: 80, price: 10.05}     # 9
+  - {type: X, time: "09:30:06", stock: ABC, ref: 2, shares: 100}    # 10: all at once, no bids
+  - {type: X, time: "09:30:07", stock: ABC, ref: 3, shares: 79}     # 11: one share left
+  - {type: X, time: "09:30:08", stock: ABC, ref: 3, shares: 1}      # 12: empty
