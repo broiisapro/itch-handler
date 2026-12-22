@@ -4,8 +4,9 @@
     uv run --project py python scripts/fetch_sample.py \
         --date 2019-12-30 --max-bytes 536870912 --out ./data/sample.part.gz
 
-The date is looked up in the live listing. The file under --out appears only when every byte
-asked for has arrived. Nasdaq's files are for your own use: don't commit any part of one.
+The date is looked up in the live listing. A dropped connection is continued, up to a limit.
+The file under --out appears only when every byte asked for has arrived. Nasdaq's files are for
+your own use: don't commit any part of one.
 """
 
 import argparse
@@ -13,17 +14,23 @@ import datetime as dt
 import http.client
 import os
 import re
+import ssl
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import unquote, urljoin
 
 LISTING_URL = "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/"
 BLOCK_BYTES = 1 << 20
 TIMEOUT_SECONDS = 60
+MAX_ATTEMPTS = 10  # for one download, however far each attempt gets
+RETRY_SECONDS = 2  # times the number of the attempt that just failed
 
 # The listing is a web server's directory page: a size in bytes, then the link to the file.
 ENTRY = re.compile(r'(\d+)\s+<A HREF="([^"]+)">', re.IGNORECASE)
@@ -31,6 +38,10 @@ ENTRY = re.compile(r'(\d+)\s+<A HREF="([^"]+)">', re.IGNORECASE)
 
 class FetchError(Exception):
     pass
+
+
+class NetworkError(Exception):
+    """The connection failed partway. Worth another attempt."""
 
 
 @dataclass(frozen=True)
@@ -99,43 +110,105 @@ def fetch_listing(listing_url: str) -> str:
 
 
 def download(sample: Sample, max_bytes: int, out: Path) -> int:
-    """Writes the first min(max_bytes, file size) bytes to `out` and returns how many."""
-    request = urllib.request.Request(sample.url, headers={"Range": f"bytes=0-{max_bytes - 1}"})
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-        total = sample.size
-        if response.status == 206:
-            content_range = response.headers.get("Content-Range", "")
-            match = re.fullmatch(r"bytes 0-\d+/(\d+)", content_range)
-            if not match:
-                raise FetchError(f"asked for the start of the file, got {content_range!r}")
-            total = int(match[1])
-        else:
-            print("the server ignored the Range request: stopping by count", file=sys.stderr)
-            total = int(response.headers.get("Content-Length", total))
-        if total != sample.size:
-            raise FetchError(f"the listing says {sample.size} bytes, the server says {total}")
-        wanted = min(max_bytes, total)
-        write_whole(response, wanted, out)
-    return wanted
+    """Writes the first min(max_bytes, file size) bytes to `out` and returns how many.
 
-
-def write_whole(response: http.client.HTTPResponse, wanted: int, out: Path) -> None:
+    `out` appears only when all of them are there.
+    """
     out.parent.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(dir=out.parent, prefix=out.name + ".", suffix=".part")
     part = Path(name)
-    os.fchmod(handle, 0o644)  # mkstemp makes the file private; a download needn't be
     try:
-        received = 0
+        os.fchmod(handle, 0o644)  # mkstemp makes the file private; a download needn't be
+        wanted = min(max_bytes, sample.size)
         with os.fdopen(handle, "wb") as file:
-            while received < wanted:
-                block = response.read(min(BLOCK_BYTES, wanted - received))
-                if not block:
-                    raise FetchError(f"the download stopped after {received} of {wanted} bytes")
-                file.write(block)
-                received += len(block)
+            fill(file, sample, wanted)
         part.replace(out)
     finally:
         part.unlink(missing_ok=True)
+    return wanted
+
+
+def fill(file: BinaryIO, sample: Sample, wanted: int) -> None:
+    """Fills `file` with `wanted` bytes. A dropped connection is continued, not forgiven."""
+    etag = None
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        start = file.tell()
+        request = urllib.request.Request(
+            sample.url, headers={"Range": f"bytes={start}-{wanted - 1}"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                first = check_response(response, sample, start)
+                if first != start:
+                    print(
+                        "the server ignored the Range request: starting again from the "
+                        "first byte and stopping by count",
+                        file=sys.stderr,
+                    )
+                    file.seek(0)
+                    file.truncate()
+                tag = response.headers.get("ETag")
+                if etag and tag != etag:
+                    raise FetchError("the file changed on the server during the download")
+                etag = tag
+                copy(response, file, wanted)
+        except NetworkError as error:
+            problem = str(error)
+        except urllib.error.HTTPError as error:
+            if error.code < 500:
+                raise
+            problem = str(error)
+        except (
+            urllib.error.URLError,
+            ssl.SSLError,
+            ConnectionError,
+            TimeoutError,
+            http.client.HTTPException,
+        ) as error:
+            problem = str(error)
+        else:
+            return
+        if attempt == MAX_ATTEMPTS:
+            break
+        print(
+            f"{problem}; attempt {attempt + 1} of {MAX_ATTEMPTS} follows, "
+            f"with {file.tell()} of {wanted} bytes so far",
+            file=sys.stderr,
+        )
+        time.sleep(RETRY_SECONDS * attempt)
+    raise FetchError(
+        f"gave up after {MAX_ATTEMPTS} attempts with {file.tell()} of {wanted} bytes: {problem}"
+    )
+
+
+def check_response(response: http.client.HTTPResponse, sample: Sample, start: int) -> int:
+    """Refuses a reply that isn't the part asked for. Returns where its body begins."""
+    if response.status == 206:
+        content_range = response.headers.get("Content-Range", "")
+        match = re.fullmatch(r"bytes (\d+)-\d+/(\d+)", content_range)
+        if not match or int(match[1]) != start:
+            raise FetchError(f"asked for bytes from {start}, got {content_range!r}")
+        first, total = start, int(match[2])
+    else:
+        first, total = 0, int(response.headers.get("Content-Length", sample.size))
+    if total != sample.size:
+        raise FetchError(f"the listing says {sample.size} bytes, the server says {total}")
+    return first
+
+
+def copy(response: http.client.HTTPResponse, file: BinaryIO, wanted: int) -> None:
+    """Appends the reply to `file` until it holds `wanted` bytes.
+
+    Only trouble with the connection becomes a NetworkError. A full disk must not be retried.
+    """
+    while file.tell() < wanted:
+        try:
+            block = response.read(min(BLOCK_BYTES, wanted - file.tell()))
+        except (OSError, http.client.HTTPException) as error:
+            raise NetworkError(f"the connection broke: {error}") from error
+        if not block:
+            raise NetworkError("the connection closed early")
+        file.write(block)
 
 
 def positive(text: str) -> int:
