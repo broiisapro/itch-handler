@@ -15,7 +15,6 @@ import http.client
 import os
 import re
 import ssl
-import ssl
 import sys
 import tempfile
 import time
