@@ -3,7 +3,13 @@ itch_add_tests(cli_tests LIBRARIES itch_cli itch::gen)
 # Every scenario with expected results, from itchgen to itchtools compare. It needs uv.
 find_program(ITCH_UV uv)
 if(NOT ITCH_UV)
-  message(WARNING "uv not found: the tests from itchgen to itchtools compare are left out")
+  # CI must not pass with these left out. A failing test rather than a configure error, so that
+  # jobs which build without running the tests don't need uv.
+  if(DEFINED ENV{CI})
+    add_test(NAME Scenarios.UvIsMissing COMMAND "${CMAKE_COMMAND}" -E false)
+  else()
+    message(WARNING "uv not found: the tests from itchgen to itchtools compare are left out")
+  endif()
   return()
 endif()
 
