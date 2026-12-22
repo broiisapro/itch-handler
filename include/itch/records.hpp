@@ -59,8 +59,8 @@ struct TradeRecord {
   std::uint64_t shares = 0;  // 0 for kind B
   std::uint32_t price = 0;   // the price it traded at. 0 for kind B
   std::uint16_t locate = 0;
-  char kind = 0;               // type of the message: E, C, P, Q or B
-  char side = 0;               // B or S, the side of the order in the book. 0 for kinds Q and B
+  char kind = 0;  // type of the message: E, C, P, Q or B
+  char side = 0;  // B or S, the side of the resting order. P always sends B. 0 for Q and B
   std::uint8_t printable = 0;  // 1 when it counts towards volume. 0 for C with printable N, and B
   char cross_type = 0;         // O, C or H for kind Q, otherwise 0
   std::array<std::uint8_t, 6> zero{};
@@ -89,8 +89,8 @@ struct ViolationRecord {
 
   TimestampNs ts = 0;
   std::uint64_t seq = 0;
-  std::uint64_t order_ref = 0;  // the order in the message
-  std::uint16_t locate = 0;     // the stock in the message
+  std::uint64_t order_ref = 0;  // the order number that is wrong
+  std::uint16_t locate = 0;     // stock locate of the message
   ViolationKind kind{};
   char session = 0;            // code of the last system event: O, S, Q, M, E or C. 0 before any
   char trading_state = 0;      // of the stock: T, H, P or Q. 0 when none was sent yet

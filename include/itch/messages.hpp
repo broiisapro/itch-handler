@@ -37,7 +37,7 @@ consteval Field<Message, Member> field(std::string_view name, std::size_t offset
 
 }  // namespace detail
 
-// System event, section 1.1: a part of the day starts or ends.
+// System event, section 1.1: a part of the day starts or ends. stock_locate is always 0.
 struct SystemEvent {
   static constexpr char kType = 'S';
   static constexpr std::size_t kWireSize = 12;
@@ -171,7 +171,8 @@ struct MarketParticipantPosition {
                     &MarketParticipantPosition::market_participant_state)};
 };
 
-// Market-wide circuit breaker decline levels, 1.2.5.1: the levels for today.
+// Market-wide circuit breaker decline levels, 1.2.5.1: the levels for today. stock_locate is
+// always 0.
 struct MwcbDeclineLevel {
   static constexpr char kType = 'V';
   static constexpr std::size_t kWireSize = 35;
@@ -192,7 +193,7 @@ struct MwcbDeclineLevel {
                  detail::field("level_3", 27, 8, &MwcbDeclineLevel::level_3)};
 };
 
-// Market-wide circuit breaker status, 1.2.5.2: a level was breached.
+// Market-wide circuit breaker status, 1.2.5.2: a level was breached. stock_locate is always 0.
 struct MwcbStatus {
   static constexpr char kType = 'W';
   static constexpr std::size_t kWireSize = 12;
@@ -209,7 +210,8 @@ struct MwcbStatus {
                  detail::field("breached_level", 11, 1, &MwcbStatus::breached_level)};
 };
 
-// Quoting period update, 1.2.6: when an IPO is expected to open for quotation.
+// Quoting period update, 1.2.6: when an IPO is expected to open for quotation. stock_locate is
+// always 0 here too, so only the name says which stock it is.
 struct QuotingPeriodUpdate {
   static constexpr char kType = 'K';
   static constexpr std::size_t kWireSize = 28;
