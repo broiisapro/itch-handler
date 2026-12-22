@@ -1,0 +1,84 @@
+# Every message of the specification with unusual values, for checking that each field is read
+# from the right bytes. every_message.fields.yaml says what a decoder must find, in the same order.
+#
+# First every type once, with numbers whose bytes all differ, so that swapped bytes or a wrong
+# offset show. Then the largest value of every number, at the last nanosecond of the day, so that
+# a signed or a shortened integer shows.
+
+stocks: {A: 1, BB: 258, ZVZZT: 3, NEWCO: 4, LONGNAME: 65535}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}
+  - {type: R, stock: A, tracking_number: 258, market_category: Q, financial_status_indicator: "N",
+     round_lot_size: 100, round_lots_only: "N", issue_classification: C, issue_sub_type: Z,
+     authenticity: P, short_sale_threshold_indicator: "N", ipo_flag: " ",
+     luld_reference_price_tier: "1", etp_flag: "Y", etp_leverage_factor: 16909060,
+     inverse_indicator: "N"}
+  - {type: H, stock: BB, trading_state: T, reason: T1}
+  - {type: "Y", stock: ZVZZT, reg_sho_action: "2"}
+  - {type: L, stock: A, mpid: NSDQ, primary_market_maker: "Y", market_maker_mode: P,
+     market_participant_state: A}
+  - {type: V, level_1: 1.00000001, level_2: 4500.5, level_3: 0.00000001}
+  - {type: W, breached_level: "2"}
+  - {type: K, stock: NEWCO, ipo_quotation_release_time: "10:00:00",
+     ipo_quotation_release_qualifier: A, ipo_price: 25.5}
+  - {type: J, stock: A, auction_collar_reference_price: 10, upper_auction_collar_price: 11.0001,
+     lower_auction_collar_price: 8.9999, auction_collar_extension: 16909060}
+  - {type: h, stock: BB, market_code: B, operational_halt_action: H}
+  - {type: A, time: "09:30:00.000000001", tracking_number: 258, stock: A,
+     ref: 72623859790382856, side: B, shares: 16909060, price: 123.4567}
+  - {type: F, stock: BB, ref: 2, side: S, shares: 100, price: 0.0001, attribution: NSDQ}
+  - {type: E, stock: A, ref: 72623859790382856, shares: 258, match: 1000000000001}
+  - {type: C, stock: A, ref: 72623859790382856, shares: 259, match: 987654321987654321,
+     printable: "N", price: 199999.9999}
+  - {type: X, stock: A, ref: 72623859790382856, shares: 260}
+  - {type: D, stock: BB, ref: 2}
+  - {type: U, stock: A, ref: 72623859790382856, new_ref: 1234567890123456789, shares: 261,
+     price: 124.0005}
+  - {type: P, time: "12:34:56.789012345", stock: ZVZZT, shares: 500, price: 7.25, match: 3}
+  - {type: Q, stock: A, shares: 5000000000, price: 123.45, match: 4, cross_type: C}
+  - {type: B, stock: A, match: 3}
+  - {type: I, stock: A, paired_shares: 4294967296, imbalance_shares: 8589934592,
+     imbalance_direction: S, far_price: 1.0001, near_price: 2.0002,
+     current_reference_price: 3.0003, cross_type: O, price_variation_indicator: L}
+  - {type: "N", stock: BB, interest_flag: A}
+  - {type: O, stock: NEWCO, open_eligibility_status: "Y", minimum_allowable_price: 8,
+     maximum_allowable_price: 18, near_execution_price: 10, near_execution_time: 34200000000000,
+     lower_price_range_collar: 9, upper_price_range_collar: 11}
+
+  # The largest values. The messages that are never about a stock keep locate 0.
+  - {type: S, time: "23:59:59.999999999", tracking_number: 65535, event: C}
+  - {type: R, stock: LONGNAME, tracking_number: 65535, round_lot_size: 4294967295,
+     etp_leverage_factor: 4294967295}
+  - {type: V, tracking_number: 65535, level_1: 184467440737.09551615,
+     level_2: 184467440737.09551615, level_3: 184467440737.09551615}
+  - {type: K, stock: LONGNAME, ipo_quotation_release_time: "23:59:59",
+     ipo_quotation_release_qualifier: C, ipo_price: 429496.7295}
+  - {type: J, stock: LONGNAME, auction_collar_reference_price: 429496.7295,
+     upper_auction_collar_price: 429496.7295, lower_auction_collar_price: 429496.7295,
+     auction_collar_extension: 4294967295}
+  - {type: A, stock: LONGNAME, ref: 18446744073709551615, side: S, shares: 4294967295,
+     price: 429496.7295}
+  - {type: F, stock: LONGNAME, ref: 18446744073709551614, side: B, shares: 4294967295,
+     price: 429496.7295, attribution: ZZZZ}
+  - {type: E, stock: LONGNAME, ref: 18446744073709551615, shares: 4294967295,
+     match: 18446744073709551615}
+  - {type: C, stock: LONGNAME, ref: 18446744073709551614, shares: 4294967295,
+     match: 18446744073709551615, printable: "Y", price: 429496.7295}
+  - {type: X, stock: LONGNAME, ref: 18446744073709551615, shares: 4294967295}
+  - {type: D, stock: LONGNAME, ref: 18446744073709551615}
+  - {type: U, stock: LONGNAME, ref: 18446744073709551615, new_ref: 18446744073709551613,
+     shares: 4294967295, price: 429496.7295}
+  - {type: P, stock: LONGNAME, shares: 4294967295, price: 429496.7295,
+     match: 18446744073709551615}
+  - {type: Q, stock: LONGNAME, shares: 18446744073709551615, price: 429496.7295,
+     match: 18446744073709551615, cross_type: H}
+  - {type: B, stock: LONGNAME, match: 18446744073709551615}
+  - {type: I, stock: LONGNAME, paired_shares: 18446744073709551615,
+     imbalance_shares: 18446744073709551615, imbalance_direction: P, far_price: 429496.7295,
+     near_price: 429496.7295, current_reference_price: 429496.7295, cross_type: A,
+     price_variation_indicator: " "}
+  - {type: O, stock: LONGNAME, open_eligibility_status: "N",
+     minimum_allowable_price: 429496.7295, maximum_allowable_price: 429496.7295,
+     near_execution_price: 429496.7295, near_execution_time: 18446744073709551615,
+     lower_price_range_collar: 429496.7295, upper_price_range_collar: 429496.7295}
