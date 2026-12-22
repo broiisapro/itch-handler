@@ -45,6 +45,12 @@ jobs:
       - run: cmake --build --preset asan
       - run: ctest --preset asan
 
+  fuzz:
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/fuzz.yml
+    with:
+      seconds: 60
+
   format:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
@@ -78,7 +84,7 @@ jobs:
   # counts as a failure here, so this can't pass because something didn't run.
   required:
     if: ${{ always() && !github.event.pull_request.draft }}
-    needs: [build-test, asan, format, python]
+    needs: [build-test, asan, fuzz, format, python]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
