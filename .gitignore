@@ -1,0 +1,31 @@
+# Build output
+build/
+build-*/
+vcpkg
+vcpkg_installed/
+CMakeUserPresets.json
+compile_commands.json
+.cache/
+hw/obj_dir/
+
+# Market data is never committed
+/data/
+*.gz
+*.part
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Editors and system files
+.idea/
+.vscode/
+.DS_Store
