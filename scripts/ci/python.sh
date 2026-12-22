@@ -12,4 +12,5 @@ uv sync --locked
 # The scripts folder has no settings of its own, so it follows the ones here.
 uv run --no-sync ruff check --config pyproject.toml . ../scripts
 uv run --no-sync ruff format --check --config pyproject.toml . ../scripts
+printf 'def test_broken():\n    assert False\n' >tests/test_broken.py
 uv run --no-sync pytest -q
