@@ -55,14 +55,30 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.13.1"
           enable-cache: false
       - run: bash scripts/ci/format.sh
+
+  python:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.1"
+          enable-cache: true
+          cache-dependency-glob: py/uv.lock
+      - run: bash scripts/ci/python.sh
 
   # The one check the main branch asks for. A job that failed, was cancelled or was skipped
   # counts as a failure here, so this can't pass because something didn't run.
   required:
     if: ${{ always() && !github.event.pull_request.draft }}
-    needs: [build-test, asan, format]
+    needs: [build-test, asan, format, python]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
