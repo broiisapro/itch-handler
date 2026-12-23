@@ -73,26 +73,19 @@ std::string_view name_of(feed::Inflate inflate) {
   return inflate == feed::Inflate::kZlibNg ? "zlib-ng" : "zlib";
 }
 
-CLI::App* add_replay_command(CLI::App& app, ReplayOptions& options) {
-  CLI::App* replay = app.add_subcommand(
-      "replay", "Read a stream, rebuild the books and write quotes, trades and a summary");
-  app.require_subcommand(1);
-
-  replay->add_option("input", options.input, "An ITCH file, gzipped or not; - for standard input")
-      ->required()
-      ->type_name("FILE");
-  replay->add_option("--out", options.out, "Folder for the output files")
+void add_output_options(CLI::App& command, ReplayOptions& options) {
+  command.add_option("--out", options.out, "Folder for the output files")
       ->required()
       ->type_name("DIR");
-  replay
-      ->add_option_function<std::string>(
+  command
+      .add_option_function<std::string>(
           "--symbols", [&options](const std::string& text) { options.symbols = names(text); },
           "Write only these stocks")
       ->type_name("A,B");
-  add_time(*replay, "--from", options.from, "Write nothing earlier than this market time");
-  add_time(*replay, "--until", options.until, "Stop at this market time");
-  replay
-      ->add_option_function<std::string>(
+  add_time(command, "--from", options.from, "Write nothing earlier than this market time");
+  add_time(command, "--until", options.until, "Stop at this market time");
+  command
+      .add_option_function<std::string>(
           "--max-messages",
           [&options](const std::string& text) {
             std::uint64_t count = 0;
@@ -103,7 +96,23 @@ CLI::App* add_replay_command(CLI::App& app, ReplayOptions& options) {
           },
           "Stop after this many messages")
       ->type_name("N");
-  replay->add_flag("--summary", options.summary, "Print the counts at the end");
+  command.add_flag("--summary", options.summary, "Print the counts at the end");
+  command.callback([&options] {
+    if (options.from && options.until && *options.from >= *options.until) {
+      throw CLI::ValidationError("--from", "must be earlier than --until");
+    }
+  });
+}
+
+CLI::App* add_replay_command(CLI::App& app, ReplayOptions& options) {
+  CLI::App* replay = app.add_subcommand(
+      "replay", "Read a stream, rebuild the books and write quotes, trades and a summary");
+  app.require_subcommand(1);
+
+  replay->add_option("input", options.input, "An ITCH file, gzipped or not; - for standard input")
+      ->required()
+      ->type_name("FILE");
+  add_output_options(*replay, options);
   replay->add_option("--threads", options.reader.threads, "2 unzips on a second thread (1)")
       ->check(CLI::Range(1, 2))
       ->type_name("N");
@@ -120,11 +129,6 @@ CLI::App* add_replay_command(CLI::App& app, ReplayOptions& options) {
           "The library that unzips (zlib)")
       ->type_name("NAME");
 
-  replay->callback([&options] {
-    if (options.from && options.until && *options.from >= *options.until) {
-      throw CLI::ValidationError("--from", "must be earlier than --until");
-    }
-  });
   return replay;
 }
 

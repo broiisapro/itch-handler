@@ -33,6 +33,10 @@ struct ReplayOptions {
 std::optional<feed::Inflate> inflate_named(std::string_view name);
 std::string_view name_of(feed::Inflate inflate);
 
+// Adds what says where the output goes and what of it: --out, --symbols, --from, --until,
+// --max-messages and --summary.
+void add_output_options(CLI::App& command, ReplayOptions& options);
+
 // Adds `replay` to the command line. Parsing fills `options` and throws CLI::ParseError when the
 // command is used wrongly.
 CLI::App* add_replay_command(CLI::App& app, ReplayOptions& options);
