@@ -1,0 +1,15 @@
+# A stock with nothing to match in an auction still gets a Q, with 0 shares and a price of 0. There
+# is no price to compare with the quotes, so the cross check calls it "no cross".
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "04:00:00", event: S}                  # 4
+  - {type: A, time: "09:00:00", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "09:00:01", stock: ABC, ref: 2, side: S, shares: 100, price: 10.02}    # 6
+  - {type: S, time: "09:30:00", event: Q}                  # 7
+  - {type: Q, stock: ABC, shares: 0, price: 0, match: 1, cross_type: O}                    # 8
+  - {type: S, time: "16:00:00", event: M}                  # 9
+  - {type: Q, stock: ABC, shares: 0, price: 0, match: 2, cross_type: C}                    # 10

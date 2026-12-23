@@ -1,0 +1,33 @@
+# An opening or closing cross can print outside the best bid and ask, because orders that only take
+# part in the auction aren't in the feed. It is explained when the fills before the Q took orders
+# priced better than the cross, and the quotes they leave hold the price. crosses.csv has what the
+# cross check must say: DEF above the ask and ABC below the bid are explained. GHI, with no fills
+# to explain it, is not.
+stocks: {ABC: 1, DEF: 2, GHI: 3}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: R, stock: DEF}                                  # 3
+  - {type: R, stock: GHI}                                  # 4
+  - {type: H, stock: ABC, trading_state: T}                # 5
+  - {type: H, stock: DEF, trading_state: T}                # 6
+  - {type: H, stock: GHI, trading_state: T}                # 7
+  - {type: S, time: "04:00:00", event: S}                  # 8
+  - {type: A, time: "09:00:00", stock: DEF, ref: 11, side: S, shares: 100, price: 20.00}   # 9
+  - {type: A, time: "09:00:01", stock: DEF, ref: 12, side: S, shares: 100, price: 20.10}   # 10
+  - {type: A, time: "09:00:02", stock: DEF, ref: 13, side: B, shares: 100, price: 19.90}   # 11
+  - {type: S, time: "09:30:00", event: Q}                  # 12
+  - {type: C, stock: DEF, ref: 11, shares: 100, match: 1, printable: "N", price: 20.05}
+  # 13: the offer at 20.00 is filled in the cross.
+  - {type: Q, stock: DEF, shares: 150, price: 20.05, match: 2, cross_type: O}              # 14
+  - {type: A, time: "15:00:00", stock: ABC, ref: 1, side: B, shares: 100, price: 10.05}    # 15
+  - {type: A, time: "15:00:01", stock: ABC, ref: 2, side: B, shares: 200, price: 10.00}    # 16
+  - {type: A, time: "15:00:02", stock: ABC, ref: 3, side: S, shares: 300, price: 10.08}    # 17
+  - {type: A, time: "15:00:03", stock: GHI, ref: 21, side: B, shares: 100, price: 30.00}   # 18
+  - {type: A, time: "15:00:04", stock: GHI, ref: 22, side: S, shares: 100, price: 30.05}   # 19
+  - {type: S, time: "16:00:00", event: M}                  # 20
+  - {type: C, stock: ABC, ref: 1, shares: 100, match: 3, printable: "N", price: 10.02}
+  # 21: the bid at 10.05 is filled in the cross.
+  - {type: Q, stock: ABC, shares: 100, price: 10.02, match: 4, cross_type: C}              # 22
+  - {type: Q, stock: GHI, shares: 500, price: 30.10, match: 5, cross_type: C}              # 23
