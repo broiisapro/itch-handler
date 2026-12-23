@@ -21,6 +21,7 @@ The `asan` preset builds and tests with AddressSanitizer and UndefinedBehaviorSa
 This needs no download. `itchgen` makes up a trading day with a million messages, and `itch replay` rebuilds its books:
 
 ```bash
+mkdir -p data
 ./build/release/itchgen --random 1000000 --seed 1 --out ./data/made-up.itch.gz
 ./build/release/itch replay ./data/made-up.itch.gz --out ./data/made-up --summary
 ```
