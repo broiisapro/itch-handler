@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(itch-handler VERSION 0.1.0 LANGUAGES CXX)
+project(itch-handler VERSION 1.0.0 LANGUAGES CXX)
 
 option(ITCH_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 set(ITCH_SANITIZE "" CACHE STRING "Sanitizers for every target, for example address,undefined")

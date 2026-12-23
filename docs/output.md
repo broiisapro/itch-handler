@@ -30,7 +30,7 @@ uv run --project py itchtools report ./data/made-up ./data/made-up-parquet ./dat
 
 `crosses` checks the price of every opening and closing cross against the quotes. `report` puts the counts, violations, crosses and a few prices on one page.
 
-The binary files are just as easy to read directly, because a record is on disk as it is in memory. This prints how many trades there were and the price of the last one:
+The binary files are just as easy to read directly, because a record is on disk as it is in memory. This prints how many trades there were and the price of the last one with shares. Broken trades and the crosses of quiet stocks have none:
 
 ```python
 import numpy as np
@@ -41,8 +41,11 @@ trade = np.dtype([
     ("printable", "u1"), ("cross_type", "S1"), ("zero", "V6"),
 ])
 trades = np.fromfile("data/made-up/trades.bin", dtype=trade, offset=16)
-print(len(trades), "trades, the last at", trades["price"][-1] / 10_000)
+last = trades[trades["shares"] > 0][-1]
+print(len(trades), "trades, the last at", last["price"] / 10_000)
 ```
+
+It prints `8631 trades, the last at 240.03`.
 
 ## How it works
 
@@ -53,7 +56,7 @@ An error while writing, such as a full disk, stops the replay. It exits with 1, 
 | Exit code | Meaning |
 |---|---|
 | 0 | The replay finished. The input may have been cut off, and then the summary says `"truncated": true` |
-| 1 | The input can't be opened or is damaged, the books don't add up, or the output can't be written |
+| 1 | The input can't be opened, is damaged or holds no whole message, the books don't add up, or the output can't be written |
 | 2 | The command was used wrongly |
 
 Violations don't change the exit code. Their number is in the summary.

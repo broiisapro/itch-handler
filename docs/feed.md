@@ -43,7 +43,7 @@ On the made-up day of the [README](../README.md) this prints `36101 adds in 9046
 | `StreamEnd` | Meaning | `itch replay` exits with |
 |---|---|---|
 | `kComplete` | It ended after a whole message, and every checksum was right | 0 |
-| `kTruncated` | The rest is missing, as after a partial download | 0, and `summary.json` says `"truncated": true` |
+| `kTruncated` | The rest is missing, as after a partial download | 0, and `summary.json` says `"truncated": true`. 1 if there was no whole message at all |
 | `kDamaged` | The compressed data or a checksum is wrong, or more data follows the end marker | 1, without a summary |
 | `kReadError` | The operating system couldn't read the input | 1, without a summary |
 
@@ -62,6 +62,6 @@ Two things don't end a stream. A type that isn't in the specification goes to `o
 
 - It reads TotalView-ITCH 5.0 only, in the format of Nasdaq's files: a 2-byte length, then the message.
 - A plain file without gzip has no checksum. If it was cut exactly between two messages, it looks complete.
-- It can't tell that a file isn't ITCH. Its first bytes are read as a length, so a text file ends as a truncated stream with few or no messages, and exit code 0. Look at the message counts.
+- It can't always tell that a file isn't ITCH. The first two bytes are read as a length. `itch replay` refuses an input with no whole message, such as a short text file or an empty one, with exit code 1. A longer file that isn't ITCH can read as unknown messages and exit with 0, so look at the message counts.
 - A message is only valid until the next call to `next()`.
 - Everything runs in one thread.
