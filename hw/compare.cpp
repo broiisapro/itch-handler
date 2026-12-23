@@ -8,7 +8,6 @@
 // rules in tools/itch/include/itch_cli/dump.hpp, and the two are matched by message number.
 
 #include <verilated.h>
-#include <zlib.h>
 
 #include <array>
 #include <cstdint>
@@ -19,7 +18,7 @@
 #include <memory>
 #include <string>
 
-#include "Vitch_parser.h"
+#include "harness.hpp"
 
 namespace {
 
@@ -131,15 +130,6 @@ void compare(const std::string& hardware, DecoderLines& decoder, Tally& tally) {
   decoder.advance();
 }
 
-void clock(Vitch_parser& top, bool valid, std::uint8_t data) {
-  top.in_valid = valid;
-  top.in_data = data;
-  top.clk = 0;
-  top.eval();
-  top.clk = 1;
-  top.eval();
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -148,37 +138,24 @@ int main(int argc, char** argv) {
     std::cerr << "usage: " << argv[0] << " <file> <decoder lines>\n";
     return 2;
   }
-  // gzopen reads a file that isn't gzipped as it is.
-  const gzFile in = gzopen(argv[1], "rb");
   DecoderLines decoder(argv[2]);
-  if (in == nullptr || !decoder.open()) {
-    std::cerr << "cannot open " << (in == nullptr ? argv[1] : argv[2]) << '\n';
+  if (!decoder.open()) {
+    std::cerr << "cannot open " << argv[2] << '\n';
     return 2;
   }
 
   auto top = std::make_unique<Vitch_parser>();
-  top->rst = 1;
-  clock(*top, false, 0);
-  top->rst = 0;
-
+  harness::reset(*top);
   Tally tally;
-  std::array<std::uint8_t, 1 << 16> block{};
-  int size = 0;
-  while ((size = gzread(in, block.data(), block.size())) > 0) {
-    for (int i = 0; i < size; ++i) {
-      clock(*top, true, block[static_cast<std::size_t>(i)]);
-      if (top->out_valid) {
-        compare(line_of(*top), decoder, tally);
-      }
+  const bool read = harness::for_each_byte(argv[1], [&](std::uint8_t byte) {
+    harness::clock(*top, true, byte);
+    if (top->out_valid != 0) {
+      compare(line_of(*top), decoder, tally);
     }
-  }
-  // A gzip file that was cut off ends here too, like for the C++ reader. Damaged data doesn't.
-  int error = Z_OK;
-  gzerror(in, &error);
-  gzclose(in);
+    return true;
+  });
   top->final();
-  if (error != Z_OK && error != Z_BUF_ERROR) {
-    std::cerr << argv[1] << " is damaged or unreadable\n";
+  if (!read) {
     return 2;
   }
   while (!decoder.done()) {

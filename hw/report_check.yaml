@@ -1,0 +1,19 @@
+# A short stream for `make -C hw report-check`. report_expected.txt is its table, worked out by hand.
+#
+# A message costs one clock for each byte of its body and two for its length:
+#   S 12 + 2 = 14    A 36 + 2 = 38    E 31 + 2 = 33    D 19 + 2 = 21
+#   the A that is one byte short 35 + 2 = 37           the unknown Z, 3 bytes, 3 + 2 = 5
+# A: (38 + 38 + 37) / 3 = 37.67. All seven: (14 + 113 + 33 + 21 + 5) / 7 = 186 / 7 = 26.57.
+# At 125 MHz: 125 / 37.667 = 3.32, 125 / 21 = 5.95, 125 / 33 = 3.79, 125 / 14 = 8.93,
+# 125 / 5 = 25.00, 125 / 26.571 = 4.70 million messages a second.
+# The short A has no result: two A, one E and one D make four.
+
+stocks: {ABC: 1}
+messages:
+  - {type: S, time: "03:00:00", event: O}
+  - {type: A, time: "09:30:00", stock: ABC, ref: 1, side: B, shares: 100, price: "10.00"}
+  - {type: A, stock: ABC, ref: 2, side: S, shares: 100, price: "10.02"}
+  - {type: E, stock: ABC, ref: 1, shares: 40, match: 1}
+  - {type: A, stock: ABC, ref: 3, side: B, shares: 100, price: "9.99", length: 35}
+  - {raw: "5A 00 01"}
+  - {type: D, stock: ABC, ref: 2}
