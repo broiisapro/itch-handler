@@ -8,7 +8,6 @@
     "benchmark",
     "cli11",
     "gtest",
-    "unordered-dense",
     "yaml-cpp",
     "zlib"
   ],
