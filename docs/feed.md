@@ -48,6 +48,7 @@ itch::feed::Reader reader("data/made-up.itch.gz", {.threads = 2});
 
 The messages, the report and any exception are the same as with one thread. The blocks go from one thread to the other through `SpscRing`, a ring of a fixed number of slots for exactly one producer and one consumer. A block stays in its slot, so it isn't copied on the way, and its memory is used again. When one side has nothing to do, it sleeps.
 
+`itch replay --threads 2` does the same for the command.
 
 ## Two libraries that unzip
 
@@ -57,7 +58,7 @@ zlib is the default. zlib-ng does the same work and is written for current proce
 itch::feed::Reader reader("data/made-up.itch.gz", {.inflate = itch::feed::Inflate::kZlibNg});
 ```
 
-The messages and the report are the same with both. libdeflate was tried too, but it needs a whole gzip file in memory at once. So it can't read a day in blocks, or a download that was cut off.
+The messages and the report are the same with both, and `itch replay --inflate zlib-ng` picks it for the command. libdeflate was tried too, but it needs a whole gzip file in memory at once. So it can't read a day in blocks, or a download that was cut off.
 
 ## How a stream ends
 
@@ -85,5 +86,4 @@ Two things don't end a stream. A type that isn't in the specification goes to `o
 - A plain file without gzip has no checksum. If it was cut exactly between two messages, it looks complete.
 - It can't always tell that a file isn't ITCH. The first two bytes are read as a length. `itch replay` refuses an input with no whole message, such as a short text file or an empty one, with exit code 1. A longer file that isn't ITCH can read as unknown or malformed messages and exit with 0, so look at the message counts.
 - A message is only valid until the next call to `next()`.
-- `itch replay` has no option for the second thread or for zlib-ng yet.
 - A `Reader` belongs to one thread. With `threads = 2` it starts and stops the second one by itself.
