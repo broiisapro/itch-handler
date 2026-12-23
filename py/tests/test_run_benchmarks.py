@@ -85,6 +85,7 @@ def test_a_quiet_mac_runs_all_three_modes_five_times(mac):
     assert result.returncode == 0, result.stderr
     assert mac.called() == [
         f"itch bench --input {mac.input} --mode decode,book,e2e --repetitions 5"
+        " --threads 1,2 --inflate zlib,zlib-ng"
     ]
     [saved] = mac.saved()
     assert saved.name.startswith("benchmark-") and saved.suffix == ".txt"
@@ -173,7 +174,7 @@ def test_a_trial_runs_anywhere_on_a_short_piece_and_says_so(mac):
     assert result.returncode == 0, result.stderr
     assert mac.called() == [
         f"itch bench --input {mac.input} --mode decode,book,e2e --repetitions 5"
-        " --max-messages 2000000"
+        " --threads 1,2 --inflate zlib,zlib-ng --max-messages 2000000"
     ]
     [saved] = mac.saved()
     assert saved.name.startswith("trial-")
@@ -198,7 +199,7 @@ def test_wrong_usage(mac, args):
 
 def test_more_runs_can_be_asked_for(mac):
     assert mac.run("--repetitions", "9").returncode == 0
-    assert mac.called()[0].endswith("--repetitions 9")
+    assert "--repetitions 9 " in mac.called()[0]
 
 
 def test_a_missing_input_is_refused_before_anything_is_built(mac):

@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "itch/feed/reader.hpp"
+
 namespace CLI {
 class App;
 }
@@ -22,6 +24,9 @@ struct BenchOptions {
   std::string input;  // a file; it is read more than once
   std::vector<BenchMode> modes{BenchMode::kDecode, BenchMode::kBook, BenchMode::kEndToEnd};
   std::uint32_t repetitions = 5;
+  // e2e is measured once for every pair of these. The other modes don't read the file.
+  std::vector<std::uint32_t> threads{1};
+  std::vector<feed::Inflate> inflate{feed::Inflate::kZlib};
   std::optional<std::uint64_t> max_messages{};
 };
 

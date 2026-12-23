@@ -4,8 +4,10 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "itch/feed/reader.hpp"
 #include "itch/types.hpp"
 
 namespace CLI {
@@ -23,7 +25,13 @@ struct ReplayOptions {
   std::optional<TimestampNs> until{};  // the replay stops at the first message from this time on
   std::optional<std::uint64_t> max_messages{};
   bool summary = false;  // print the counts at the end
+  // How the input is read: --threads and --inflate. The output is the same with any of them.
+  feed::ReaderOptions reader{};
 };
+
+// The names --inflate takes, and back.
+std::optional<feed::Inflate> inflate_named(std::string_view name);
+std::string_view name_of(feed::Inflate inflate);
 
 // Adds `replay` to the command line. Parsing fills `options` and throws CLI::ParseError when the
 // command is used wrongly.
