@@ -123,6 +123,17 @@ carry them.
 The quotes must cover the whole stream. On output written with `--from`, crosses can show
 as unexplained for lack of earlier quotes.
 
+## Report
+
+```
+uv run itchtools report <replay output folder> <folder of Parquet files> <out.md>
+```
+
+Writes one Markdown page. The counts of messages, orders and violations come from
+`summary.json`; the crosses and the prices of AAPL, MSFT and SPY at 10:00 come from the
+Parquet files, so give both folders from the same replay. A price at 10:00 is the best
+bid, the best ask and the last printable trade that wasn't broken, up to 10:00:00.
+
 ## Comparing with expected results
 
 ```
