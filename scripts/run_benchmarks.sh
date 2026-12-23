@@ -2,7 +2,8 @@
 #
 # Measures the decode, book and e2e speed on a quiet machine, and keeps the table and the
 # raw runs in a file. A busy machine or one on battery gives numbers that mean nothing, so
-# it refuses to start on one.
+# it refuses to start on one. The whole day is held in memory, about 8 GB, so a run during
+# which the Mac swapped is marked as unusable.
 #
 #   ./scripts/run_benchmarks.sh
 #       builds the release program and measures the whole day of 2019-12-30
@@ -28,6 +29,8 @@ max_load=2.5
 itch=""
 trial=0
 TRIAL_MESSAGES=2000000
+# Swapping more than this during a run means memory ran short.
+SWAP_LIMIT_MB=100
 # The build keeps the machine busy for a while. This is how long to wait for that to pass.
 settle_seconds="${ITCH_SETTLE_SECONDS:-600}"
 
@@ -82,6 +85,18 @@ load_now() {
 
 too_busy() {
   awk -v load="$1" -v max="$max_load" 'BEGIN { exit !(load > max) }'
+}
+
+# Megabytes swapped out since the machine started. 0 where there is no vm_stat.
+swapped_mb() {
+  command -v vm_stat >/dev/null 2>&1 || {
+    echo 0
+    return
+  }
+  vm_stat | awk '
+    /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") size = $(i + 1) }
+    /^Swapouts:/ { pages = $2 }
+    END { printf "%d\n", pages * (size ? size : 16384) / 1048576 }'
 }
 
 check_power() {
@@ -157,12 +172,21 @@ trap 'rm -f "$part"' EXIT
   echo
 } >"$part"
 
+swapped_before="$(swapped_mb)"
 "${bench[@]}" | tee -a "$part" || die "the benchmark failed"
+swapped=$(($(swapped_mb) - swapped_before))
 
 {
   echo
   echo "load after: $(load_now)"
+  echo "swapped out during the run: $swapped MB"
+  if ((!trial && swapped > SWAP_LIMIT_MB)); then
+    echo "DO NOT USE: the machine ran short of memory during the run"
+  fi
 } >>"$part"
 mv "$part" "$result"
 echo
 echo "saved: $result"
+if ((!trial && swapped > SWAP_LIMIT_MB)); then
+  die "the machine ran short of memory, so these numbers are too low. Close more and run again"
+fi

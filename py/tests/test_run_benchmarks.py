@@ -35,6 +35,7 @@ class Machine:
         self.load("0.80")
         self.power("AC Power", low_power=0)
         program(self.bin / "caffeinate", 'shift\nexec "$@"')
+        program(self.bin / "vm_stat", 'echo "Swapouts:  7."')
         program(self.bin / "cmake", f'echo "cmake $*" >>"{self.calls}"')
         self.itch = self.fake_itch(self.root / "itch")
 
@@ -91,7 +92,7 @@ def test_a_quiet_mac_runs_all_three_modes_five_times(mac):
     assert "power: AC, Low Power Mode off" in lines
     assert "load before: 0.80 (limit 2.5)" in lines
     assert "the table" in lines
-    assert lines[-1] == "load after: 0.80"
+    assert lines[-2:] == ["load after: 0.80", "swapped out during the run: 0 MB"]
     assert "TRIAL" not in saved.read_text()
     assert "the table" in result.stdout
 
@@ -118,6 +119,36 @@ def test_a_load_that_cannot_be_read_is_refused(mac):
     result = mac.run()
     assert result.returncode == 1
     assert "can't read the load average" in result.stderr
+
+
+def swapping(mac: Machine, pages: int) -> None:
+    """A vm_stat that counts `pages` more swapped out each time it is asked."""
+    count = mac.root / "swapouts"
+    program(
+        mac.bin / "vm_stat",
+        f"""n=$(cat "{count}" 2>/dev/null || echo 640)
+echo $((n + {pages})) >"{count}"
+echo "Mach Virtual Memory Statistics: (page size of 16384 bytes)"
+echo "Swapouts:                                $n." """,
+    )
+
+
+def test_a_run_that_swapped_is_kept_but_marked_as_unusable(mac):
+    swapping(mac, 100_000)
+    result = mac.run()
+    assert result.returncode == 1
+    assert "ran short of memory" in result.stderr
+    [saved] = mac.saved()
+    lines = saved.read_text().splitlines()
+    assert "swapped out during the run: 1562 MB" in lines
+    assert lines[-1] == "DO NOT USE: the machine ran short of memory during the run"
+
+
+@pytest.mark.parametrize(("pages", "megabytes"), [(0, 0), (6000, 93)])
+def test_little_or_no_swapping_is_only_written_down(mac, pages, megabytes):
+    swapping(mac, pages)
+    assert mac.run().returncode == 0
+    assert f"swapped out during the run: {megabytes} MB" in mac.saved()[0].read_text()
 
 
 def test_the_load_limit_can_be_given_and_is_written_down(mac):
