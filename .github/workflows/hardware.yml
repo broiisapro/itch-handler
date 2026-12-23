@@ -1,0 +1,55 @@
+# The hardware parser in simulation, against the C++ decoder. `required` in ci.yml doesn't wait for
+# it: nothing in the C++ or Python code depends on the hardware part.
+name: hardware
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: &paths
+      - .github/workflows/hardware.yml
+      - .github/actions/setup/**
+      - hw/**
+      - include/itch/**
+      - src/feed/**
+      - tools/**
+      - tests/data/slice.itch
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hardware-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  hw:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Install Verilator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends verilator zlib1g-dev
+          verilator --version
+      - run: make -C hw sim
+      - run: cmake --preset release
+      - run: cmake --build --preset release --target itch itchgen
+      # Also with a parser that has one wrong bit, which the comparison must notice.
+      - run: make -C hw compare-check INPUT=tests/data/slice.itch
+      - name: Compare on a made-up day
+        run: |
+          mkdir -p data
+          ./build/release/itchgen --day --seed 1 --out data/made-up.itch.gz
+          make -C hw compare INPUT=data/made-up.itch.gz
