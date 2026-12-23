@@ -45,7 +45,7 @@ CI runs all of this on Linux when the parser, the decoder or the tools change.
 | `D` | 21 | 5.95 |
 | All types of the made-up day, on average | 30.67 | 4.08 |
 
-A message costs its length and the 2 bytes in front of it. So the parser is exactly as fast as its input: one byte a clock.
+`make -C hw report-check` compares such a report, on a short stream, with a table worked out by hand. A message costs its length and the 2 bytes in front of it. So the parser is exactly as fast as its input: one byte a clock.
 
 **The clock is an assumption.** 125 MHz is the rate at which gigabit Ethernet delivers bytes. The design was never synthesized, which means turned into a real circuit, so nothing shows that a chip could run it at that rate. `CLOCK_MHZ=156.25` calculates with another one.
 
