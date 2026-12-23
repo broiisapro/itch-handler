@@ -4,8 +4,10 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <span>
 #include <string>
+#include <vector>
 
 #include "itch/book/counts.hpp"
 #include "itch/book/sink.hpp"
@@ -26,10 +28,26 @@ class FilteredOutput {
   // Links a locate code to a stock name, and decides whether that stock is wanted.
   void on_directory(const StockDirectory& message) {
     const auto& names = options_.symbols;
-    if (names.empty() || std::ranges::find(names, message.stock.view()) != names.end()) {
+    const auto name = std::ranges::find(names, message.stock.view());
+    if (name != names.end()) {
+      found_.insert(*name);
+    }
+    if (names.empty() || name != names.end()) {
       wanted_.set(message.stock_locate);
       writer_.write(SymbolRecord{.locate = message.stock_locate, .stock = message.stock});
     }
+  }
+
+  // The names of --symbols that no directory message has given so far, each once.
+  std::vector<std::string> missing_symbols() const {
+    std::vector<std::string> missing;
+    std::set<std::string> listed = found_;
+    for (const std::string& name : options_.symbols) {
+      if (listed.insert(name).second) {
+        missing.push_back(name);
+      }
+    }
+    return missing;
   }
 
   void on_trade(const TradeRecord& record) { write(record); }
@@ -49,6 +67,7 @@ class FilteredOutput {
   const ReplayOptions& options_;
   output::OutputWriter& writer_;
   std::bitset<65536> wanted_;
+  std::set<std::string> found_;  // names of --symbols that are in the stream
 };
 
 static_assert(book::Sink<FilteredOutput>);
@@ -100,6 +119,8 @@ class Replay {
   }
 
   bool done() const { return done_; }
+
+  std::vector<std::string> missing_symbols() const { return output_.missing_symbols(); }
 
   book::BookCounts book_counts() const { return books_.counts(); }
   // For the end of the stream: empty when the books' counts and contents agree.
