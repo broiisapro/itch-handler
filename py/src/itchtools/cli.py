@@ -43,6 +43,16 @@ def build_parser() -> argparse.ArgumentParser:
     crosses.add_argument("source", metavar="parquet", type=Path, help="what to-parquet wrote")
     crosses.add_argument("target", metavar="out.csv", type=Path, help="the table to write")
     crosses.set_defaults(run=run_crosses)
+
+    report = commands.add_parser(
+        "report",
+        help="write one page on what a replay found",
+        description="Writes counts, violations, crosses and prices at 10:00 as Markdown.",
+    )
+    report.add_argument("replay", metavar="replay", type=Path, help="the folder a replay wrote")
+    report.add_argument("source", metavar="parquet", type=Path, help="what to-parquet wrote")
+    report.add_argument("target", metavar="out.md", type=Path, help="the page to write")
+    report.set_defaults(run=run_report)
     return parser
 
 
@@ -58,6 +68,13 @@ def run_crosses(args: argparse.Namespace) -> int:
     from itchtools import crosses
 
     print("\n".join(crosses.check(args.source, args.target)))
+    return 0
+
+
+def run_report(args: argparse.Namespace) -> int:
+    from itchtools import report
+
+    report.write(args.replay, args.source, args.target)
     return 0
 
 
