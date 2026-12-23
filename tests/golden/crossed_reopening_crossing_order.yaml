@@ -1,0 +1,48 @@
+# While a reopening cross is being printed, a new order that itself crosses the book ends the excuse
+# at once: a bid above the best ask (A, stock ABC) or an ask below the best bid (U, stock XYZ). An
+# order exactly at the best price of the other side doesn't count. Neither new order changes the
+# best bid or ask, so only the rule about new orders can notice them.
+stocks: {ABC: 1, XYZ: 2}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: R, stock: XYZ}                                  # 3
+  - {type: H, stock: ABC, trading_state: T}                # 4
+  - {type: H, stock: XYZ, trading_state: T}                # 5
+  - {type: S, time: "09:30:00", event: Q}                  # 6
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 7
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: S, shares: 100, price: 10.05}    # 8
+  - {type: A, time: "09:30:03", stock: ABC, ref: 3, side: S, shares: 100, price: 10.06}    # 9
+  - {type: A, time: "09:30:04", stock: XYZ, ref: 11, side: B, shares: 100, price: 20.00}   # 10
+  - {type: A, time: "09:30:05", stock: XYZ, ref: 12, side: S, shares: 100, price: 20.20}   # 11
+  - {type: H, time: "10:00:00", stock: ABC, trading_state: H, reason: T1}                  # 12
+  - {type: H, stock: XYZ, trading_state: H, reason: T1}                                    # 13
+  - {type: A, time: "10:00:01", stock: ABC, ref: 4, side: B, shares: 100, price: 10.10}
+  # 14: ABC is crossed: explained, it is halted.
+  - {type: A, time: "10:00:02", stock: ABC, ref: 5, side: B, shares: 100, price: 10.08}    # 15
+  - {type: A, time: "10:00:03", stock: XYZ, ref: 13, side: B, shares: 100, price: 20.10}   # 16
+  - {type: A, time: "10:00:04", stock: XYZ, ref: 14, side: S, shares: 100, price: 20.05}
+  # 17: XYZ is crossed: explained.
+  - {type: A, time: "10:00:05", stock: XYZ, ref: 15, side: S, shares: 100, price: 20.06}   # 18
+  - {type: H, time: "10:05:00", stock: ABC, trading_state: Q}                              # 19
+  - {type: H, stock: XYZ, trading_state: Q}                                                # 20
+  - {type: Q, time: "10:10:00", stock: ABC, shares: 200, price: 10.06, match: 1, cross_type: H}
+  # 21
+  - {type: H, stock: ABC, trading_state: T, reason: T3}                                    # 22
+  - {type: Q, stock: XYZ, shares: 200, price: 20.05, match: 2, cross_type: H}              # 23
+  - {type: H, stock: XYZ, trading_state: T, reason: T3}                                    # 24
+  - {type: C, stock: ABC, ref: 4, shares: 100, match: 3, printable: "N", price: 10.06}
+  # 25: ABC is still crossed, 10.08 against 10.05.
+  - {type: C, stock: XYZ, ref: 14, shares: 100, match: 4, printable: "N", price: 20.05}
+  # 26: XYZ is still crossed, 20.10 against 20.06.
+  - {type: A, time: "10:10:00.001", stock: ABC, ref: 6, side: B, shares: 10, price: 10.05}
+  # 27: a bid exactly at the best ask. Doesn't count.
+  - {type: A, time: "10:10:00.002", stock: ABC, ref: 7, side: B, shares: 10, price: 10.06}
+  # 28: a bid above the best ask, though below the best bid. Not explained any more.
+  - {type: U, time: "10:10:00.003", stock: XYZ, ref: 12, new_ref: 16, shares: 100, price: 20.10}
+  # 29: an ask exactly at the best bid. Doesn't count.
+  - {type: U, time: "10:10:00.004", stock: XYZ, ref: 16, new_ref: 17, shares: 100, price: 20.09}
+  # 30: an ask below the best bid, though above the best ask. Not explained any more.
+  - {type: A, time: "10:10:00.005", stock: ABC, ref: 8, side: B, shares: 10, price: 10.07}
+  # 31: reported once already, so nothing more.

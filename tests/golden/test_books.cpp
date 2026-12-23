@@ -10,7 +10,6 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -48,7 +47,8 @@ struct SimpleBook {
   std::map<std::uint64_t, std::string> names;
   std::map<std::uint64_t, std::string> states;
   std::map<std::uint64_t, Quote> quotes;
-  std::set<std::uint64_t> crossed;
+  std::map<std::uint64_t, bool> crossed;            // the crossed books: whether that is explained
+  std::map<std::uint64_t, std::uint64_t> printing;  // crossed books with a cross: the time of its Q
   std::string session;
   std::vector<std::string> tob;
   std::vector<std::string> trades;
@@ -83,6 +83,46 @@ struct SimpleBook {
     return best;
   }
 
+  // Whether it is normal for this book to be crossed now (DESIGN: sessions, halts and crosses).
+  bool is_explained(std::uint64_t locate) {
+    return session != "Q" || states[locate] != "T" || printing.contains(locate);
+  }
+
+  // A crossed book is reported by the message that crosses it, and once more when that stops being
+  // normal.
+  void look_for_crossing(const Fields& m, std::uint64_t locate, std::uint64_t reference) {
+    const Quote& quote = quotes[locate];
+    if (quote.bid.size == 0 || quote.ask.size == 0 || quote.bid.price <= quote.ask.price) {
+      crossed.erase(locate);
+      printing.erase(locate);
+      return;
+    }
+    const bool explained = is_explained(locate);
+    const auto before = crossed.find(locate);
+    if (before == crossed.end() || (before->second && !explained)) {
+      violation(m, locate, reference, "crossed_book", explained);
+    }
+    crossed[locate] = explained;
+  }
+
+  // While a cross is being printed: whether this order message ends that. `added` is the order it
+  // put in the book, if it put one.
+  void look_for_end_of_printing(const Fields& m, std::uint64_t locate, std::uint64_t reference,
+                                const Order* added) {
+    const auto cross = printing.find(locate);
+    if (cross == printing.end()) {
+      return;
+    }
+    const bool late = number(m, "timestamp") > cross->second + 10'000'000;  // 10 ms
+    const bool crosses =
+        added != nullptr && (added->side == 'B' ? added->price > best(locate, 'S').price
+                                                : added->price < best(locate, 'B').price);
+    if (late || crosses) {
+      printing.erase(cross);
+      look_for_crossing(m, locate, reference);
+    }
+  }
+
   void changed(const Fields& m, std::uint64_t locate, std::uint64_t reference) {
     const Quote now{best(locate, 'B'), best(locate, 'S')};
     if (now == quotes[locate]) {
@@ -93,11 +133,7 @@ struct SimpleBook {
       return (one.size == 0 ? "" : std::to_string(one.price)) + "," + std::to_string(one.size);
     };
     tob.push_back(start_of_row(m, locate) + "," + side(now.bid) + "," + side(now.ask));
-    if (now.bid.size == 0 || now.ask.size == 0 || now.bid.price <= now.ask.price) {
-      crossed.erase(locate);
-    } else if (crossed.insert(locate).second) {
-      violation(m, locate, reference, "crossed_book", session != "Q" || states[locate] != "T");
-    }
+    look_for_crossing(m, locate, reference);
   }
 
   void trade(const Fields& m, std::uint64_t locate, const std::string& match,
@@ -141,15 +177,22 @@ struct SimpleBook {
     const std::uint64_t locate = number(m, "stock_locate");
     if (type == "S") {
       session = m.at("event_code");
+      if (session == "Q") {
+        for (const auto& [stock, quote] : quotes) {
+          look_for_crossing(m, stock, 0);
+        }
+      }
     } else if (type == "R") {
       names[locate] = m.at("stock");
     } else if (type == "H") {
       states[locate] = m.at("trading_state");
+      look_for_crossing(m, locate, 0);
     } else if (type == "A" || type == "F") {
       const std::uint64_t reference = number(m, "order_reference_number");
       orders[reference] = {locate, m.at("buy_sell_indicator")[0], number(m, "price"),
                            number(m, "shares")};
       changed(m, locate, reference);
+      look_for_end_of_printing(m, locate, reference, &orders[reference]);
     } else if (type == "E" || type == "C") {
       const auto order = find(m, "order_reference_number");
       if (order == orders.end()) {
@@ -159,17 +202,21 @@ struct SimpleBook {
       trade(m, order->second.locate, m.at("match_number"), m.at("executed_shares"),
             own_price ? std::to_string(order->second.price) : m.at("execution_price"),
             std::string(1, order->second.side), own_price || m.at("printable") == "Y", "");
+      const std::uint64_t reference = order->first;
       take_off(m, order, number(m, "executed_shares"));
+      look_for_end_of_printing(m, locate, reference, nullptr);
     } else if (type == "X") {
       const auto order = find(m, "order_reference_number");
       if (order != orders.end()) {
         take_off(m, order, number(m, "cancelled_shares"));
       }
+      look_for_end_of_printing(m, locate, number(m, "order_reference_number"), nullptr);
     } else if (type == "D") {
       const auto order = find(m, "order_reference_number");
       if (order != orders.end()) {
         take_off(m, order, order->second.shares);
       }
+      look_for_end_of_printing(m, locate, number(m, "order_reference_number"), nullptr);
     } else if (type == "U") {
       const auto order = find(m, "original_order_reference_number");
       if (order == orders.end()) {
@@ -182,10 +229,18 @@ struct SimpleBook {
       const std::uint64_t reference = number(m, "new_order_reference_number");
       orders[reference] = next;
       changed(m, next.locate, reference);
+      look_for_end_of_printing(m, next.locate, reference, &orders[reference]);
     } else if (type == "P") {
       trade(m, locate, m.at("match_number"), m.at("shares"), m.at("price"),
             m.at("buy_sell_indicator"), true, "");
     } else if (type == "Q") {
+      // A cross for a book whose crossing is explained starts, or starts again, the time in which
+      // its fills are printed.
+      if (crossed.contains(locate) && is_explained(locate)) {
+        printing[locate] = number(m, "timestamp");
+      } else {
+        printing.erase(locate);
+      }
       trade(m, locate, m.at("match_number"), m.at("shares"), m.at("cross_price"), "", true,
             m.at("cross_type"));
     } else if (type == "B") {
