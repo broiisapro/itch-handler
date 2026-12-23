@@ -25,6 +25,8 @@ endif()
 
 # Found here once, so every folder below can link them.
 find_package(ZLIB REQUIRED)
+find_package(zlib-ng CONFIG REQUIRED)     # zlib-ng::zlib
+find_package(libdeflate CONFIG REQUIRED)  # libdeflate::libdeflate_static
 find_package(yaml-cpp CONFIG REQUIRED)
 find_package(CLI11 CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
