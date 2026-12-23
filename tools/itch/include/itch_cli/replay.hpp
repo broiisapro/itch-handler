@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 
 #include "itch/book/counts.hpp"
 #include "itch/book/sink.hpp"
@@ -101,6 +102,8 @@ class Replay {
   bool done() const { return done_; }
 
   book::BookCounts book_counts() const { return books_.counts(); }
+  // For the end of the stream: empty when the books' counts and contents agree.
+  std::string book_problem() const { return books_.find_problem(); }
 
   // The counts of everything replayed so far. `truncated` says that the input was cut off.
   output::Summary summary(bool truncated) const {

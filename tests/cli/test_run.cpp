@@ -32,10 +32,19 @@ class CountingBooks : public itch::NullHandler {
     sink_.on_quote({.ts = m.timestamp, .seq = context.sequence, .locate = m.stock_locate});
   }
   const itch::book::BookCounts& counts() const { return counts_; }
+  std::string find_problem() const { return ""; }
 
  private:
   Sink& sink_;
   itch::book::BookCounts counts_;
+};
+
+// Books whose counts don't add up at the end.
+template <class Sink>
+class BrokenBooks : public CountingBooks<Sink> {
+ public:
+  using CountingBooks<Sink>::CountingBooks;
+  std::string find_problem() const { return "3 orders added, 1 resting, none removed"; }
 };
 
 struct Result {
@@ -166,6 +175,17 @@ TEST_F(Command, MaxMessagesIsNotACutStream) {
   EXPECT_EQ(result.code, 0) << result.err;
   EXPECT_EQ(result.out, "");
   EXPECT_NE(summary().find("\"messages_read\": 10,"), std::string::npos);
+}
+
+TEST_F(Command, BooksThatDoNotAddUpFailAndLeaveNoSummary) {
+  const std::string folder = out();
+  const std::vector<const char*> argv = {"itch", "replay", day_.c_str(), "--out", folder.c_str()};
+  std::ostringstream out_text;
+  std::ostringstream err;
+  EXPECT_EQ(itch::cli::run<BrokenBooks>(static_cast<int>(argv.size()), argv.data(), out_text, err),
+            1);
+  EXPECT_EQ(err.str(), "itch: the books don't add up: 3 orders added, 1 resting, none removed\n");
+  EXPECT_FALSE(fs::exists(dir_ / "out" / "summary.json"));
 }
 
 TEST_F(Command, AMissingInputFails) {
