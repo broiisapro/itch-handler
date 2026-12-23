@@ -8,7 +8,7 @@ add_custom_target(
   VERBATIM)
 
 # What the `itch` command does, as a library so the tests can call it.
-add_library(itch_cli STATIC bench.cpp options.cpp report.cpp)
+add_library(itch_cli STATIC bench.cpp dump.cpp options.cpp report.cpp)
 add_dependencies(itch_cli itch_build_info)
 target_include_directories(itch_cli PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(itch_cli PUBLIC itch::core CLI11::CLI11)
