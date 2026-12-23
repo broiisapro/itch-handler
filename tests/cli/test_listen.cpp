@@ -168,6 +168,21 @@ TEST_F(Listen, MessagesThatNeverComeFailAndAreNamed) {
   EXPECT_TRUE(std::regex_search(result.err, std::regex("messages 1 to [0-9]+ never came")))
       << result.err;
   EXPECT_FALSE(fs::exists(dir_ / "udp" / "summary.json"));
+  // Gaps that stayed open must not be called filled.
+  EXPECT_TRUE(
+      std::regex_search(result.out, std::regex("[1-9][0-9]* gaps found, [1-9][0-9]* requests")))
+      << result.out;
+  EXPECT_EQ(result.out.find("filled"), std::string::npos) << result.out;
+}
+
+// Stopping early leaves whatever was still missing further on, so nothing is claimed there either.
+TEST_F(Listen, AnEarlyStopDoesNotSayTheGapsWereFilled) {
+  const Sender sender(day_);
+  const Result result = itch_command(
+      {"listen", "--mold", sender.url(), "--out", folder("udp"), "--max-messages", "100"});
+  ASSERT_EQ(result.code, 0) << result.err;
+  EXPECT_NE(result.out.find(" gaps found, "), std::string::npos) << result.out;
+  EXPECT_EQ(result.out.find("filled"), std::string::npos) << result.out;
 }
 
 TEST_F(Listen, NobodySendingFails) {

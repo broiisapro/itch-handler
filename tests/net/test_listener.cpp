@@ -245,6 +245,7 @@ class FakeSender {
   }
 
   const Address& listener() const { return *listener_; }
+  bool is_over() const { return stop_; }
 
  private:
   void status(std::uint64_t next, std::uint16_t count) {
@@ -546,6 +547,114 @@ TEST(Listener, AnotherSessionIsAnError) {
   expect_messages(heard, 5);
 }
 
+void expect_wrong_end(std::function<void(FakeSender&)> script, std::uint64_t messages) {
+  FakeSender sender(std::move(script));
+  auto options = sender.options();
+  options.reorder_wait = 10s;  // so nothing is asked for
+  const Heard heard = listen(options);
+  EXPECT_EQ(heard.report.end, StreamEnd::kReadError);
+  EXPECT_EQ(heard.report.error, ListenerError::kWrongEnd) << heard.report.error.message();
+  expect_messages(heard, messages);
+}
+
+// Messages 11 to 15 must not disappear without a word.
+TEST(Listener, EndBelowMessagesThatArrivedIsAnError) {
+  expect_wrong_end(
+      [](FakeSender& s) {
+        s.send(1, 5);
+        s.send(11, 15);
+        s.end(6);
+      },
+      5);
+}
+
+TEST(Listener, EndBelowMessagesThatWereGivenOutIsAnError) {
+  expect_wrong_end(
+      [](FakeSender& s) {
+        s.send(1, 5);
+        s.end(4);
+      },
+      5);
+}
+
+TEST(Listener, EndBelowTheNumberOfAHeartbeatIsAnError) {
+  expect_wrong_end(
+      [](FakeSender& s) {
+        s.send(1, 5);
+        s.heartbeat(9);
+        s.end(6);
+      },
+      5);
+}
+
+// While 6 and 7 are missing, the listener is still there to notice what comes after the end.
+TEST(Listener, AnythingBeyondTheEndIsAnError) {
+  const auto after_the_end = [](std::function<void(FakeSender&)> next) {
+    return [next = std::move(next)](FakeSender& s) {
+      s.send(1, 5);
+      s.end(8);
+      next(s);
+    };
+  };
+  expect_wrong_end(after_the_end([](FakeSender& s) { s.send(8, 9); }), 5);
+  expect_wrong_end(after_the_end([](FakeSender& s) { s.send(6, 9); }), 5);
+  expect_wrong_end(after_the_end([](FakeSender& s) { s.heartbeat(9); }), 5);
+  expect_wrong_end(after_the_end([](FakeSender& s) { s.end(9); }), 5);
+}
+
+TEST(Listener, SameEndTwiceIsFine) {
+  FakeSender sender([](FakeSender& s) {
+    s.send(1, 5);
+    s.end(8);
+    s.heartbeat(8);
+    s.end(8);
+    s.send(6, 7);
+  });
+  auto options = sender.options();
+  options.reorder_wait = 10s;
+  const Heard heard = listen(options);
+  EXPECT_EQ(heard.report.end, StreamEnd::kComplete) << heard.report.error.message();
+  expect_messages(heard, 7);
+}
+
+// Sends one message, and then nothing but heartbeats for as long as the test runs.
+void send_heartbeats_only(FakeSender& s) {
+  s.send(1, 1);
+  while (!s.is_over()) {
+    s.heartbeat(2);
+    std::this_thread::sleep_for(20ms);
+  }
+}
+
+TEST(Listener, ReaderWithTwoThreadsCanBeDestroyedWhileItWaits) {
+  FakeSender sender(send_heartbeats_only);
+  std::optional<Reader> reader;
+  reader.emplace(std::make_unique<Listener>(sender.options()),
+                 itch::feed::ReaderOptions{.block_size = 1, .threads = 2});
+  EXPECT_EQ(copy(reader->next()), message(1));
+  const auto start = std::chrono::steady_clock::now();
+  reader.reset();
+  EXPECT_LT(std::chrono::steady_clock::now() - start, 1s);
+}
+
+TEST(Listener, CancelEndsThisReadAndEveryLaterOne) {
+  FakeSender sender(send_heartbeats_only);
+  Listener listener(sender.options());
+  std::array<std::byte, 100> bytes{};
+  EXPECT_EQ(listener.read(bytes), 2 + message(1).size());
+  std::thread other([&] {
+    std::this_thread::sleep_for(50ms);
+    listener.cancel();
+  });
+  const auto start = std::chrono::steady_clock::now();
+  EXPECT_EQ(listener.read(bytes), 0U);
+  EXPECT_LT(std::chrono::steady_clock::now() - start, 1s);
+  other.join();
+  EXPECT_EQ(listener.end(), StreamEnd::kReadError);
+  EXPECT_EQ(listener.error(), std::errc::operation_canceled);
+  EXPECT_EQ(listener.read(bytes), 0U);
+}
+
 // In a stream of messages with their lengths, a length of 0 would look like the end.
 TEST(Listener, EmptyMessageIsAnError) {
   FakeSender sender([](FakeSender& s) {
@@ -587,7 +696,7 @@ TEST(Listener, StrangersAndBrokenPacketsAreIgnored) {
 TEST(Listener, ErrorsHaveMessagesForPeople) {
   for (const auto error :
        {ListenerError::kNoAnswer, ListenerError::kSilent, ListenerError::kMissing,
-        ListenerError::kSessionChanged, ListenerError::kEmptyMessage}) {
+        ListenerError::kSessionChanged, ListenerError::kEmptyMessage, ListenerError::kWrongEnd}) {
     const std::error_code code = error;
     EXPECT_GT(code.message().size(), 20U);
     EXPECT_EQ(code.message().find("nknown"), std::string::npos) << code.message();
