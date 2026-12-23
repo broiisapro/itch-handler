@@ -1,0 +1,10 @@
+# The whole stream that the packets of cases.yaml carry: the six system events of a day.
+# `itchgen --scenario stream.yaml` makes the file that a listener's messages must match.
+
+messages:
+  - {type: S, time: "03:00:00", event: O}    # sequence number 1
+  - {type: S, time: "04:00:00", event: S}    # 2
+  - {type: S, time: "09:30:00", event: Q}    # 3
+  - {type: S, time: "16:00:00", event: M}    # 4
+  - {type: S, time: "20:00:00", event: E}    # 5
+  - {type: S, time: "20:05:00", event: C}    # 6
