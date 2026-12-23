@@ -2,7 +2,7 @@
 
 itch-handler reads one of Nasdaq's TotalView-ITCH 5.0 files, decodes every message, rebuilds the order book of every stock and writes what happened to small binary files. Python tools turn those files into Parquet.
 
-Three programs come out of the build. `itch` has the commands `replay`, `stats` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random. `moldpub` sends a file as network packets, to try the network part without a network.
+Three programs come out of the build. `itch` has the commands `replay`, `stats`, `dump` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random. `moldpub` sends a file as network packets, to try the network part without a network.
 
 This page is the overview. Each part has its own:
 
