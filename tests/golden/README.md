@@ -32,6 +32,13 @@ The columns mean what the columns of the same name in `py/README.md` mean, for `
 The tests in this folder check these files against a very simple book of their own. They use
 neither the reader, the decoder nor the books of the library.
 
+## Crosses
+
+Some folders also have `crosses.csv`: what `itchtools crosses` must say about the scenario, without
+its last column, the sentence that gives the reason. These are the columns `py/README.md` describes,
+with prices as that tool writes them, in dollars with four decimals. The test runs `itchgen`,
+`itch` and `itchtools` as programs.
+
 ## The made-up day
 
 `itchgen --day --seed <n>` writes a whole day of 50 stocks. It has no folder of expected files:
