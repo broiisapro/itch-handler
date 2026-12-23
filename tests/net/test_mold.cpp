@@ -11,12 +11,12 @@
 #include <utility>
 #include <vector>
 
+#include "bytes.hpp"
 #include "itch/net/mold.hpp"
 
 namespace {
 
 using namespace itch::net;
-using Bytes = std::vector<std::byte>;
 
 Bytes bytes(std::initializer_list<int> values) {
   Bytes result;
@@ -25,20 +25,6 @@ Bytes bytes(std::initializer_list<int> values) {
   }
   return result;
 }
-
-Bytes text(std::string_view characters) {
-  Bytes result(characters.size());
-  std::ranges::transform(characters, result.begin(),
-                         [](char c) { return static_cast<std::byte>(c); });
-  return result;
-}
-
-template <class Range>
-Bytes copy(const Range& range) {
-  return Bytes(range.begin(), range.end());
-}
-
-using Messages = std::vector<std::pair<std::uint64_t, Bytes>>;
 
 Messages messages_of(const Packet& packet) {
   Messages result;
