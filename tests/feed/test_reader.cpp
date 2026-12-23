@@ -59,17 +59,26 @@ class BrokenSource final : public ByteSource {
   MemorySource bytes_;
 };
 
-// Every test here runs with one thread and with two. The second is called "pipeline".
-class ReaderTest : public testing::TestWithParam<unsigned> {
+struct Mode {
+  std::string name;
+  itch::feed::ReaderOptions options;
+};
+
+// Every test here runs in each of these modes. "pipeline" means a second thread for unzipping.
+class ReaderTest : public testing::TestWithParam<Mode> {
  protected:
-  void SetUp() override { threads = GetParam(); }
+  void SetUp() override { options = GetParam().options; }
 
  public:
-  static inline unsigned threads = 1;  // for the readers that the current test makes
+  static inline itch::feed::ReaderOptions options;  // for the readers that the current test makes
 };
-INSTANTIATE_TEST_SUITE_P(Reader, ReaderTest, testing::Values(1U, 2U), [](const auto& test) {
-  return test.param == 1 ? std::string("one_thread") : std::string("pipeline");
-});
+using itch::feed::Inflate;
+INSTANTIATE_TEST_SUITE_P(Reader, ReaderTest,
+                         testing::Values(Mode{"one_thread", {}}, Mode{"pipeline", {.threads = 2}},
+                                         Mode{"zlib_ng", {.inflate = Inflate::kZlibNg}},
+                                         Mode{"zlib_ng_pipeline",
+                                              {.threads = 2, .inflate = Inflate::kZlibNg}}),
+                         [](const auto& test) { return test.param.name; });
 
 struct Result {
   std::vector<Bytes> messages;
@@ -93,7 +102,9 @@ Result read_all(Reader& reader) {
 }
 
 Result read_all(std::unique_ptr<ByteSource> source, std::size_t block_size = 1 << 17) {
-  Reader reader(std::move(source), {.block_size = block_size, .threads = ReaderTest::threads});
+  itch::feed::ReaderOptions options = ReaderTest::options;
+  options.block_size = block_size;
+  Reader reader(std::move(source), options);
   return read_all(reader);
 }
 
@@ -181,7 +192,7 @@ TEST_P(ReaderTest, PlainAndGzipGiveTheSameMessages) {
 TEST_P(ReaderTest, ReadsAFileAndStandardInput) {
   const auto messages = some_messages(500);
   const TemporaryFile file(gzip(stream_of(messages)));
-  Reader from_file(file.path(), {.threads = threads});
+  Reader from_file(file.path(), options);
   const Result result = read_all(from_file);
   EXPECT_EQ(result.messages, messages);
   EXPECT_EQ(result.report.end, StreamEnd::kComplete);
@@ -192,7 +203,7 @@ TEST_P(ReaderTest, ReadsAFileAndStandardInput) {
   ASSERT_EQ(::dup2(opened, STDIN_FILENO), STDIN_FILENO);
   ::close(opened);
   {
-    Reader from_stdin("-", {.threads = threads});
+    Reader from_stdin("-", options);
     const Result piped = read_all(from_stdin);
     EXPECT_EQ(piped.messages, messages);
     EXPECT_EQ(piped.report.end, StreamEnd::kComplete);
@@ -206,7 +217,7 @@ TEST_P(ReaderTest, ReadsAFileAndStandardInput) {
 
 TEST_P(ReaderTest, FileThatCannotBeOpenedThrows) {
   try {
-    Reader reader("/no/such/file.gz", {.threads = threads});
+    Reader reader("/no/such/file.gz", options);
     FAIL() << "nothing was thrown";
   } catch (const std::system_error& error) {
     EXPECT_EQ(error.code(), std::errc::no_such_file_or_directory);
@@ -437,7 +448,7 @@ TEST_P(ReaderTest, ReadErrorIsNotAnEndOfTheStream) {
     expect_first_messages(result, messages);
   }
   // Opening a folder works. Reading it doesn't.
-  Reader folder(std::filesystem::temp_directory_path().string(), {.threads = threads});
+  Reader folder(std::filesystem::temp_directory_path().string(), options);
   const Result result = read_all(folder);
   EXPECT_EQ(result.report.end, StreamEnd::kReadError);
   EXPECT_EQ(result.report.error, std::errc::is_a_directory);
@@ -500,7 +511,7 @@ TEST_P(ReaderTest, MemoryStaysFlatOnAGigabyte) {
   for (std::size_t i = 0; i < kMessages; ++i) append_message(part, message);
   const std::size_t times = kGigabyte / part.size() + 1;
 
-  Reader reader(std::make_unique<RepeatingSource>(gzip(part), times), {.threads = threads});
+  Reader reader(std::make_unique<RepeatingSource>(gzip(part), times), options);
   // Warm up on the first tenth, so that every buffer has been used once.
   std::uint64_t messages = 0;
   while (messages < kMessages * times / 10 && !reader.next().empty()) ++messages;

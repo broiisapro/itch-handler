@@ -23,7 +23,7 @@ foreach(target fuzz_decoder fuzz_reader)
   add_executable(${target} ${target}.cpp checks.cpp ${feed_sources})
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests/feed")
   target_link_libraries(${target} PRIVATE itch::headers itch::gen ZLIB::ZLIB
-                                          Threads::Threads)
+                                          zlib-ng::zlib Threads::Threads)
   target_compile_options(${target} PRIVATE -fsanitize=fuzzer)
   target_link_options(${target} PRIVATE -fsanitize=fuzzer)
 endforeach()

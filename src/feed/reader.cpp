@@ -12,7 +12,8 @@ namespace itch::feed {
 
 Reader::Reader(std::unique_ptr<ByteSource> source, const ReaderOptions& options)
     : block_size_(std::max<std::size_t>(options.block_size, 1)), input_(source.get()) {
-  source_ = std::make_unique<UnzipSource>(std::move(source));
+  source_ = options.inflate == Inflate::kZlibNg ? detail::unzip_with_zlib_ng(std::move(source))
+                                                : detail::unzip_with_zlib(std::move(source));
   if (options.threads > 1) {
     thread_ =
         std::make_unique<detail::BlockThread>(std::move(source_), *input_, kLongest, block_size_);

@@ -14,6 +14,7 @@
 namespace {
 
 using itch::MessageContext;
+using itch::feed::Inflate;
 using itch::feed::StreamEnd;
 using Bytes = std::vector<std::byte>;
 using Body = std::span<const std::byte>;
@@ -90,9 +91,10 @@ Outcome read_simply(Body stream) {
   return outcome;
 }
 
-Outcome read(Body input, std::size_t block_size, unsigned threads = 1) {
+Outcome read(Body input, std::size_t block_size, unsigned threads = 1,
+             Inflate inflate = Inflate::kZlib) {
   itch::feed::Reader reader(std::make_unique<itch::feed::MemorySource>(input),
-                            {.block_size = block_size, .threads = threads});
+                            {.block_size = block_size, .threads = threads, .inflate = inflate});
   Outcome outcome;
   for (Body body = reader.next(); !body.empty(); body = reader.next()) {
     outcome.messages.push_back(static_cast<std::byte>(body.size() >> 8));
@@ -139,6 +141,8 @@ std::string check_reader(Body input) {
   if (!problem.empty()) return problem;
 
   problem = difference("two threads", as_is, read(input, small, 2));
+  if (!problem.empty()) return problem;
+  problem = difference("zlib-ng", as_is, read(input, small, 1, Inflate::kZlibNg));
   if (!problem.empty()) return problem;
 
   Outcome expected = read_simply(input);

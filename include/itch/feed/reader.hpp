@@ -17,12 +17,19 @@ struct Block;
 class BlockThread;
 }  // namespace detail
 
+// The library that unzips. The messages and the report are the same with each.
+enum class Inflate : std::uint8_t {
+  kZlib,
+  kZlibNg,  // made to be faster on current processors
+};
+
 struct ReaderOptions {
   // How many bytes of the stream are asked for at a time, after unzipping. At least 1.
   std::size_t block_size = std::size_t{1} << 20;
   // With 2 or more, reading and unzipping run on a second thread, a few blocks ahead of next().
   // The messages, the report and any exception are the same as with 1.
   unsigned threads = 1;
+  Inflate inflate = Inflate::kZlib;
 };
 
 // What was read so far. It is final once `end` isn't kOpen.
