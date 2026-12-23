@@ -1,0 +1,12 @@
+Hardware parser, in simulation: one byte a clock, from a sender that never pauses.
+Assumed clock: 125 MHz. The design is not synthesized, so nothing shows a chip could run at it.
+
+type  messages  cycles/message  million messages/s
+A            3           37.67                3.32
+D            1           21.00                5.95
+E            1           33.00                3.79
+S            1           14.00                8.93
+Z            1            5.00               25.00
+all          7           26.57                4.70
+
+Results for A, E and D that came on the clock after the last byte: 4 of 4.

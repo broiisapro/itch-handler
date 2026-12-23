@@ -4,26 +4,33 @@
 #   make compare INPUT=<file>         the parser against the C++ decoder, on a file, gzipped or not
 #   make compare-check INPUT=<file>   the same, and then with one bit of the parser wrong, which
 #                                     must be noticed
+#   make report                       clocks for each message type and messages a second, on a
+#                                     made-up day or on INPUT=<file>, at CLOCK_MHZ (125)
+#   make report-check                 the report on a short stream, against a table made by hand
 #   make lint                         lint only, where any warning fails
 #
-# compare needs the itch program, built from the folder above. INPUT and ITCH are whole paths, or
-# start at the folder above, as the other commands of the repository do.
+# compare needs the itch program and the reports need itchgen, both built from the folder above.
+# INPUT, ITCH and ITCHGEN are whole paths, or start at the folder above, as the other commands of
+# the repository do.
 
 VERILATOR ?= verilator
 BUILD := obj_dir
 ITCH ?= build/release/itch
 INPUT ?=
+ITCHGEN ?= build/release/itchgen
+CLOCK_MHZ ?= 125
 
 # A path that doesn't exist from here is meant from the top of the repository.
 from_top = $(if $(filter /%,$(1))$(wildcard $(1)),$(1),../$(1))
 input := $(call from_top,$(INPUT))
 itch := $(call from_top,$(ITCH))
+itchgen := $(call from_top,$(ITCHGEN))
 
 # The sources are given with their whole paths: Verilator 5.020, as in Ubuntu 24.04, looks for a
 # relative C++ file from the build folder.
 verilate = $(VERILATOR) --cc --exe --build -j 3 -Wall -CFLAGS "-std=c++20" -LDFLAGS -lz
 
-.PHONY: sim lint compare compare-check need-input clean
+.PHONY: sim lint compare compare-check report report-check need-input need-itchgen clean
 
 sim: lint $(BUILD)/sim/Vitch_parser
 	$(BUILD)/sim/Vitch_parser
@@ -35,7 +42,7 @@ $(BUILD)/sim/Vitch_parser: itch_parser.sv tb_parser.cpp Makefile
 	@mkdir -p $(BUILD)
 	$(verilate) --Mdir $(BUILD)/sim $(abspath itch_parser.sv tb_parser.cpp)
 
-$(BUILD)/compare/Vitch_parser: itch_parser.sv compare.cpp Makefile
+$(BUILD)/compare/Vitch_parser: itch_parser.sv compare.cpp harness.hpp Makefile
 	@mkdir -p $(BUILD)
 	$(verilate) --Mdir $(BUILD)/compare $(abspath itch_parser.sv compare.cpp)
 
@@ -54,7 +61,7 @@ $(BUILD)/wrong/itch_parser.sv: itch_parser.sv Makefile
 	@mkdir -p $(BUILD)/wrong
 	sed "s/message\[35\]};/message[35] ^ 8'h01};/" itch_parser.sv > $@
 
-$(BUILD)/wrong/Vitch_parser: $(BUILD)/wrong/itch_parser.sv compare.cpp
+$(BUILD)/wrong/Vitch_parser: $(BUILD)/wrong/itch_parser.sv compare.cpp harness.hpp
 	$(verilate) --Mdir $(BUILD)/wrong $(abspath $(BUILD)/wrong/itch_parser.sv compare.cpp)
 
 compare-check: compare $(BUILD)/wrong/Vitch_parser
@@ -63,6 +70,25 @@ compare-check: compare $(BUILD)/wrong/Vitch_parser
 	@grep -q "^hw/sw field match: " $(BUILD)/wrong/said.txt
 	@! grep -q "^hw/sw field match: 100%" $(BUILD)/wrong/said.txt
 	@echo "with one wrong bit: $$(grep '^hw/sw field match' $(BUILD)/wrong/said.txt)"
+
+$(BUILD)/report/Vitch_parser: itch_parser.sv report.cpp harness.hpp Makefile
+	@mkdir -p $(BUILD)
+	$(verilate) --Mdir $(BUILD)/report $(abspath itch_parser.sv report.cpp)
+
+need-itchgen:
+	@test -x "$(itchgen)" || { echo "no itchgen at $(ITCHGEN): build it first, as the README says"; \
+		exit 2; }
+
+# Without INPUT, the made-up day is written anew each time.
+report: $(BUILD)/report/Vitch_parser $(if $(INPUT),,need-itchgen)
+	@$(if $(INPUT),true,"$(itchgen)" --day --seed 1 --out $(BUILD)/day.itch.gz > /dev/null)
+	@$(BUILD)/report/Vitch_parser $(if $(INPUT),"$(input)",$(BUILD)/day.itch.gz) $(CLOCK_MHZ)
+
+report-check: $(BUILD)/report/Vitch_parser need-itchgen
+	@mkdir -p $(BUILD)/check
+	"$(itchgen)" --scenario report_check.yaml --out $(BUILD)/check/report.itch > /dev/null
+	$(BUILD)/report/Vitch_parser $(BUILD)/check/report.itch 125 > $(BUILD)/check/report.txt
+	diff -u report_expected.txt $(BUILD)/check/report.txt
 
 clean:
 	rm -rf $(BUILD)
