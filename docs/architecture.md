@@ -1,8 +1,8 @@
 # Architecture
 
-itch-handler reads one of Nasdaq's TotalView-ITCH 5.0 files, decodes every message, rebuilds the order book of every stock and writes what happened to small binary files. Python tools turn those files into Parquet and reports.
+itch-handler reads one of Nasdaq's TotalView-ITCH 5.0 files, decodes every message, rebuilds the order book of every stock and writes what happened to small binary files. Python tools turn those files into Parquet.
 
-The project is still being built. The shared headers in `include/itch/`, the build and the Python package `itchtools` are in place. For the reader, the decoder, the books, the output files and the commands, this page describes the design they follow.
+Two programs come out of the build. `itch` has the commands `replay`, `stats` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random.
 
 ## How data moves
 
@@ -14,20 +14,22 @@ flowchart LR
         decoder -- "Handler calls" --> books["Books and checks<br>one book per stock"]
         books --> writer["Record writer"]
     end
-    writer --> records["Binary records<br>and a JSON summary"]
+    writer --> records["Binary records<br>and summary.json"]
     records --> python["itchtools<br>(Python)"]
-    python --> parquet["Parquet<br>and reports"]
+    python --> parquet["Parquet"]
 ```
 
 1. **Reader.** Unzips the file in blocks and cuts it into messages. Each message has a 2-byte length in front of it, and can start in one block and end in the next. A file that was cut off, such as a partial download, ends cleanly at its last whole message.
 2. **Decoder.** Looks at the first byte of a message, its type, and fills the matching struct from `include/itch/messages.hpp`. Types that aren't in the specification and messages with the wrong length are reported and skipped.
 3. **Books and checks.** Keeps every resting order and the price levels of every stock. After each message it checks that the book still makes sense: the order exists, no more shares are taken than are left, and the best bid isn't above the best ask during continuous trading. A problem is recorded together with the state of the market at that moment. It never stops the program.
-4. **Record writer.** Writes the best bid and ask, the trades, the stock names and the problems found.
-5. **Python tools.** Convert the records to Parquet and make reports. Parquet stays out of the C++ program, which keeps that build small.
+4. **Record writer.** Writes the best bid and ask, the trades, the stock names and the problems found, and last of all `summary.json`. A folder without a summary comes from a replay that didn't finish.
+5. **Python tools.** Convert the records to Parquet and compare them with expected results. Parquet stays out of the C++ program, which keeps that build small.
 
-The file is never unzipped to disk and never held in memory as a whole. Prices are whole numbers in the feed's own units, and times are nanoseconds since midnight. The decoder and the books use no floating-point numbers.
+A replay never unzips the file to disk and never holds the whole of it in memory. Prices are whole numbers in the feed's own units, and times are nanoseconds since midnight. The decoder and the books use no floating-point numbers.
 
 ## Where the parts meet
+
+The headers directly in `include/itch/` are shared by every part:
 
 | Header | What it holds |
 |---|---|
@@ -37,8 +39,25 @@ The file is never unzipped to disk and never held in memory as a whole. Prices a
 | `include/itch/messages.hpp` | One struct for each of the 23 messages. `kFields` says where each field sits in the message as sent |
 | `include/itch/handler.hpp` | The `Handler` concept, and `NullHandler` to derive from |
 | `include/itch/records.hpp` | The layout of the output files |
+| `include/itch/version.hpp` | The version of the library |
 
-A `Handler` has one `on(...)` function for each message, plus `on_unknown` and `on_malformed`. The compiler refuses a handler that misses one. Books, counters and tests are all handlers, so each of them can be tested without the others:
+Each part has its own folder:
+
+| Header | What it holds |
+|---|---|
+| `include/itch/feed/source.hpp` | `ByteSource`, where bytes come from: a file, standard input or memory. `StreamEnd` says how a stream ended |
+| `include/itch/feed/reader.hpp` | `Reader`, which unzips a stream and cuts it into messages |
+| `include/itch/feed/decoder.hpp` | `decode`, which turns one message into a call to a `Handler` |
+| `include/itch/feed/replay.hpp` | `replay`, which does both for a whole stream |
+| `include/itch/book/book_builder.hpp` | `BookBuilder`, the `Handler` that rebuilds and checks the books |
+| `include/itch/book/order_books.hpp` | `OrderBooks`, which stores the orders and price levels |
+| `include/itch/book/sink.hpp` | `Sink`, the calls the books make for each trade, quote and violation |
+| `include/itch/book/counts.hpp` | `BookCounts`, the totals of a stream |
+| `include/itch/book/reconcile.hpp` | `reconcile`, which checks at the end that no order got lost |
+| `include/itch/output/writer.hpp` | `OutputWriter`, which writes the output folder |
+| `include/itch/output/summary.hpp` | `Summary`, the counts in `summary.json` |
+
+A `Handler` has one `on(...)` function for each message, plus `on_unknown` and `on_malformed`. The compiler refuses a handler that misses one. The books, the message counts and the tests are all handlers, so each can be tested without the others:
 
 ```cpp
 #include "itch/handler.hpp"
