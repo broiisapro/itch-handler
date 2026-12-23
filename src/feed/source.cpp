@@ -1,6 +1,7 @@
 #include "itch/feed/source.hpp"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -44,8 +45,22 @@ FileSource::~FileSource() {
   }
 }
 
+// Returns when a read wouldn't have to wait, or when it should be given up. A plain file is always
+// ready. When poll() itself fails, the read that follows says what is wrong.
+void FileSource::wait_for_data() const noexcept {
+  constexpr int kMilliseconds = 50;
+  pollfd wanted{.fd = descriptor_, .events = POLLIN, .revents = 0};
+  while (!cancelled_.load(std::memory_order_relaxed) && ::poll(&wanted, 1, kMilliseconds) == 0) {
+  }
+}
+
 std::size_t FileSource::do_read(std::span<std::byte> out) {
   while (true) {
+    wait_for_data();
+    if (cancelled_.load(std::memory_order_relaxed)) {
+      error_ = std::make_error_code(std::errc::operation_canceled);
+      return 0;
+    }
     const ssize_t size = ::read(descriptor_, out.data(), out.size());
     if (size >= 0) {
       return static_cast<std::size_t>(size);

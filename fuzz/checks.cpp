@@ -90,9 +90,9 @@ Outcome read_simply(Body stream) {
   return outcome;
 }
 
-Outcome read(Body input, std::size_t block_size) {
+Outcome read(Body input, std::size_t block_size, unsigned threads = 1) {
   itch::feed::Reader reader(std::make_unique<itch::feed::MemorySource>(input),
-                            {.block_size = block_size});
+                            {.block_size = block_size, .threads = threads});
   Outcome outcome;
   for (Body body = reader.next(); !body.empty(); body = reader.next()) {
     outcome.messages.push_back(static_cast<std::byte>(body.size() >> 8));
@@ -136,6 +136,9 @@ std::string check_reader(Body input) {
     return "the stream has no proper end";
   }
   std::string problem = difference("small blocks", as_is, read(input, small));
+  if (!problem.empty()) return problem;
+
+  problem = difference("two threads", as_is, read(input, small, 2));
   if (!problem.empty()) return problem;
 
   Outcome expected = read_simply(input);

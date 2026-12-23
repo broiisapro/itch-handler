@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <ostream>
@@ -48,6 +49,11 @@ class ByteSource {
   // What went wrong when end() is kReadError.
   virtual std::error_code error() const noexcept { return {}; }
 
+  // Asks for the read that is going on, and every later one, to give up soon. The only function
+  // that another thread may call at the same time as read(). A source that can wait for a long
+  // time, such as a pipe, should support it. The others can ignore it.
+  virtual void cancel() noexcept {}
+
  private:
   virtual std::size_t do_read(std::span<std::byte> out) = 0;
 
@@ -76,11 +82,16 @@ class FileSource final : public ByteSource {
     return error_ ? StreamEnd::kReadError : StreamEnd::kComplete;
   }
   std::error_code error() const noexcept override { return error_; }
+  // Ends a wait for data within a twentieth of a second, with the error operation_canceled.
+  void cancel() noexcept override { cancelled_.store(true, std::memory_order_relaxed); }
 
  private:
   std::size_t do_read(std::span<std::byte> out) override;
+  void wait_for_data() const noexcept;
 
   int descriptor_;
+  // Relaxed is enough: it is only a wish to stop, and no other data comes with it.
+  std::atomic<bool> cancelled_{false};
   std::error_code error_;
 };
 
