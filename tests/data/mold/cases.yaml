@@ -1,0 +1,127 @@
+# MoldUDP64 packets typed by hand from the tables of Nasdaq's "MoldUDP64 Protocol Specification",
+# version 1.00, and what a listener that starts at sequence number 1 does with them.
+#
+# `packets` gives each packet a name. A packet is a list of pieces of hexadecimal, to be joined:
+# the session (10 bytes), the sequence number (8), the message count (2), and then each message
+# behind its length (2). A count of 0 is a heartbeat and FF FF ends the session. Both carry the
+# number of the next message, so they show what was sent.
+#
+# Each case has
+#   stream         the packets as they arrive on the stream, in this order
+#   answers        what the server sends back to a request, by the first number asked for. A
+#                  request for a number that isn't listed gets nothing, however often it is made
+#   must_ask_from  numbers that the listener has to ask for messages from
+#   may_ask_from   numbers that it may ask from and doesn't have to
+#   delivers       the messages it hands on are those of stream.yaml from 1 to this number, each
+#                  once and in this order
+#   ends           complete, or error
+#
+# How many messages a request asks for, and when and how often it is made, is the listener's
+# choice.
+
+packets:
+  messages_1_and_2:
+    - "49 54 43 48 20 20 20 20 20 20"                  # session "ITCH"
+    - "00 00 00 00 00 00 00 01"                        # sequence number 1
+    - "00 02"                                          # two messages
+    # length 12, then S, stock locate 0, tracking number 0, time, event code
+    - "00 0C  53  00 00  00 00  09 D2 92 29 E0 00  4F"  # 03:00:00, O
+    - "00 0C  53  00 00  00 00  0D 18 C2 E2 80 00  53"  # 04:00:00, S
+  messages_3_and_4:
+    - "49 54 43 48 20 20 20 20 20 20"
+    - "00 00 00 00 00 00 00 03"
+    - "00 02"
+    - "00 0C  53  00 00  00 00  1F 1A CE D9 F0 00  51"  # 09:30:00, Q
+    - "00 0C  53  00 00  00 00  34 63 0B 8A 00 00  4D"  # 16:00:00, M
+  messages_5_and_6:
+    - "49 54 43 48 20 20 20 20 20 20"
+    - "00 00 00 00 00 00 00 05"
+    - "00 02"
+    - "00 0C  53  00 00  00 00  41 7B CE 6C 80 00  45"  # 20:00:00, E
+    - "00 0C  53  00 00  00 00  41 C1 A7 D1 38 00  43"  # 20:05:00, C
+  heartbeat_after_6:
+    - "49 54 43 48 20 20 20 20 20 20"
+    - "00 00 00 00 00 00 00 07"                        # the next message would be 7
+    - "00 00"
+  end_of_session_after_6:
+    - "49 54 43 48 20 20 20 20 20 20"
+    - "00 00 00 00 00 00 00 07"
+    - "FF FF"
+
+cases:
+  - name: gap_at_start
+    listener: >
+      The first packet to arrive starts at 3, so 1 and 2 are missing. It holds what arrives, asks
+      from 1, and hands on 1 to 6 once 1 and 2 are there.
+    stream: [messages_3_and_4, messages_5_and_6, end_of_session_after_6]
+    answers: {1: messages_1_and_2}
+    must_ask_from: [1]
+    may_ask_from: []
+    delivers: 6
+    ends: complete
+
+  - name: gap_in_middle
+    listener: >
+      After 2 comes 5. It hands on 1 and 2, holds 5 and 6, asks from 3, and then hands on 3 to 6.
+    stream: [messages_1_and_2, messages_5_and_6, end_of_session_after_6]
+    answers: {3: messages_3_and_4}
+    must_ask_from: [3]
+    may_ask_from: []
+    delivers: 6
+    ends: complete
+
+  - name: gap_at_end
+    listener: >
+      The last messages are lost and no later message shows it. The heartbeat does: its sequence
+      number is 7, so 5 and 6 were sent. It asks from 5.
+    stream: [messages_1_and_2, messages_3_and_4, heartbeat_after_6, end_of_session_after_6]
+    answers: {5: messages_5_and_6}
+    must_ask_from: [5]
+    may_ask_from: []
+    delivers: 6
+    ends: complete
+
+  - name: duplicate
+    listener: >
+      The second copy of 3 and 4 is dropped: every message is handed on once. Nothing is asked for.
+    stream: [messages_1_and_2, messages_3_and_4, messages_3_and_4, messages_5_and_6,
+             end_of_session_after_6]
+    answers: {}
+    must_ask_from: []
+    may_ask_from: []
+    delivers: 6
+    ends: complete
+
+  - name: two_swapped
+    listener: >
+      5 and 6 arrive before 3 and 4. It holds them until 3 and 4 are there. It may ask from 3
+      at once, or wait a little, and then it has to drop whichever copy comes second.
+    stream: [messages_1_and_2, messages_5_and_6, messages_3_and_4, end_of_session_after_6]
+    answers: {3: messages_3_and_4}
+    must_ask_from: []
+    may_ask_from: [3]
+    delivers: 6
+    ends: complete
+
+  - name: end_of_session_with_messages_missing
+    listener: >
+      The session ends with 3 to 6 never seen. It must not finish yet. It asks from 3, gets only 3
+      and 4, because an answer holds as many messages as fit in one packet, asks again from 5, and
+      finishes when it has all six.
+    stream: [messages_1_and_2, end_of_session_after_6]
+    answers: {3: messages_3_and_4, 5: messages_5_and_6}
+    must_ask_from: [3, 5]
+    may_ask_from: []
+    delivers: 6
+    ends: complete
+
+  - name: request_never_answered
+    listener: >
+      3 and 4 are lost and the server never answers. It asks from 3 a limited number of times and
+      then gives up with a clear error. It has handed on 1 and 2 and nothing after the hole.
+    stream: [messages_1_and_2, messages_5_and_6, end_of_session_after_6]
+    answers: {}
+    must_ask_from: [3]
+    may_ask_from: []
+    delivers: 2
+    ends: error
