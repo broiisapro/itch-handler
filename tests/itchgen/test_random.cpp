@@ -12,6 +12,7 @@
 #include <string>
 
 #include "itchgen/random.hpp"
+#include "temporary.hpp"
 
 // The stream is checked by a second, small reading of it here, with sizes and offsets typed from
 // the specification.
@@ -22,9 +23,8 @@ using itchgen::Bytes;
 
 Bytes generate(const itchgen::RandomOptions& options) {
   const std::filesystem::path path =
-      std::filesystem::path(testing::TempDir()) /
-      ("itchgen_random_" +
-       std::string(testing::UnitTest::GetInstance()->current_test_info()->name()));
+      temporary("itchgen_random_" +
+                std::string(testing::UnitTest::GetInstance()->current_test_info()->name()));
   {
     itchgen::StreamWriter out(path, itchgen::Compression::kNone);
     itchgen::write_random(options, out);
