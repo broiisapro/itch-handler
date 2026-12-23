@@ -2,12 +2,13 @@
 
 itch-handler reads one of Nasdaq's TotalView-ITCH 5.0 files, decodes every message, rebuilds the order book of every stock and writes what happened to small binary files. Python tools turn those files into Parquet.
 
-Three programs come out of the build. `itch` has the commands `replay`, `stats` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random. `moldpub` sends a file as network packets, to try the network part without a network.
+Three programs come out of the build. `itch` has the commands `replay`, `stats`, `dump` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random. `moldpub` sends a file as network packets, to try the network part without a network.
 
 This page is the overview. Each part has its own:
 
 - [Reader and decoder](feed.md)
 - [Order books and checks](book.md)
+- [Network](network.md)
 - [Output files](output.md)
 - [Testing](testing.md)
 
@@ -65,6 +66,7 @@ Each part has its own folder:
 | `include/itch/book/reconcile.hpp` | `find_problem`, which checks at the end that no order got lost |
 | `include/itch/net/mold.hpp` | `Packet` and `PacketBuilder`, which read and build MoldUDP64 packets, the way the feed travels over a network |
 | `include/itch/net/publisher.hpp` | `Publisher`, which sends a stream as packets, and again on request |
+| `include/itch/net/listener.hpp` | `Listener`, the `ByteSource` that receives packets and fills gaps |
 | `include/itch/net/history.hpp` | `History`, the latest messages, kept to be sent again |
 | `include/itch/net/disturber.hpp` | `Disturber`, which loses, delays and repeats packets on purpose |
 | `include/itch/net/udp_socket.hpp` | `UdpSocket`, and `Address` |

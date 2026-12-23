@@ -43,7 +43,7 @@ flowchart LR
     records --> python["itchtools (Python)<br>Parquet and reports"]
 ```
 
-[docs/architecture.md](docs/architecture.md) is the overview. There is a page for the [reader and decoder](docs/feed.md), the [order books](docs/book.md), the [output files](docs/output.md) and the [tests](docs/testing.md).
+[docs/architecture.md](docs/architecture.md) is the overview. There is a page for the [reader and decoder](docs/feed.md), the [order books](docs/book.md), the [network part](docs/network.md), the [output files](docs/output.md) and the [tests](docs/testing.md).
 
 ## Build
 
@@ -69,6 +69,7 @@ The output folder holds the best bid and ask after every change, the trades, the
 
 - `itch replay` can also write only some stocks (`--symbols AAPL,MSFT`) or part of the day (`--from 09:30 --until 10:00`). `--threads 2` unzips on a second thread, and `--inflate zlib-ng` uses another library for it. The files that come out are the same.
 - `itch stats <file>` counts the messages by type.
+- `itch dump <file>` prints every message with its fields, one a line. `--types A,E` prints only those types.
 - `itch bench --input <file>` measures how many messages a second this machine handles.
 
 Each command explains its options with `--help`.
