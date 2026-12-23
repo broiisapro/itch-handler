@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <random>
@@ -438,28 +439,28 @@ TEST(Listener, AnswerWithoutRoomIsNotCountedAsNoAnswer) {
   expect_messages(heard, 155);
 }
 
-// Messages 6 to 15 come slowly, one for each request, and 21 to 25 never.
+// Messages 6 and 7 come one by one, each only after the last request that was left for it, and 13
+// to 17 never. So the listener has given up on the second gap before the first one is filled.
 TEST(Listener, GivesUpOnlyWhenAllBeforeTheHoleWasGivenOut) {
   FakeSender sender([](FakeSender& s) {
     s.send(1, 5);
-    s.send(16, 20);
-    s.send(26, 30);
+    s.send(8, 12);
+    s.send(18, 22);
+    std::map<std::uint64_t, int> requests;
     while (const auto wanted = s.request()) {
-      if (wanted->sequence < 16) {
-        std::this_thread::sleep_for(50ms);
+      if (++requests[wanted->sequence] == 3 && wanted->sequence < 8) {
         s.answer(wanted->sequence, wanted->sequence);
       }
-      s.heartbeat(31);
     }
   });
   auto options = sender.options();
-  options.first_retry = 50ms;
-  options.most_requests = 3;  // so it takes 350 ms to give up
+  options.first_retry = 200ms;  // requests after 0, 200 and 600 ms, and it gives up after 1100
+  options.most_requests = 3;
   const Heard heard = listen(options);
   EXPECT_EQ(heard.report.error, ListenerError::kMissing);
-  expect_messages(heard, 20);
-  EXPECT_EQ(heard.counts.first_missing, 21U);
-  EXPECT_EQ(heard.counts.last_missing, 25U);
+  expect_messages(heard, 12);
+  EXPECT_EQ(heard.counts.first_missing, 13U);
+  EXPECT_EQ(heard.counts.last_missing, 17U);
 }
 
 TEST(Listener, SenderThatNeverAnswersIsAnError) {
