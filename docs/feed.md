@@ -32,7 +32,7 @@ On the made-up day of the [README](../README.md) this prints `36101 adds in 9046
 ## How it works
 
 1. A `ByteSource` gives out bytes. `FileSource` reads a file or standard input, and `MemorySource` reads a buffer.
-2. The first two bytes say whether the input is gzip. If so, zlib unzips it, up to 1 MiB at a time. A gzip file may have several parts, and zlib checks the checksum of each.
+2. The first two bytes say whether the input is gzip. If so, zlib or zlib-ng unzips it, up to 1 MiB at a time. A gzip file may have several parts, and the checksum of each is checked.
 3. `Reader::next()` returns the next message as a view into its buffer. When a message continues in the next block, the piece that is there is copied in front of the next block, which has room for the longest possible message there. Nothing else is copied after unzipping.
 4. `decode` looks at the type byte and checks that the message has the size the specification gives. It then fills the struct from `include/itch/messages.hpp`, field by field, from the list of offsets in that struct.
 
@@ -48,7 +48,16 @@ itch::feed::Reader reader("data/made-up.itch.gz", {.threads = 2});
 
 The messages, the report and any exception are the same as with one thread. The blocks go from one thread to the other through `SpscRing`, a ring of a fixed number of slots for exactly one producer and one consumer. A block stays in its slot, so it isn't copied on the way, and its memory is used again. When one side has nothing to do, it sleeps.
 
-`itch replay` doesn't have an option for this yet and uses one thread.
+
+## Two libraries that unzip
+
+zlib is the default. zlib-ng does the same work and is written for current processors:
+
+```cpp
+itch::feed::Reader reader("data/made-up.itch.gz", {.inflate = itch::feed::Inflate::kZlibNg});
+```
+
+The messages and the report are the same with both. libdeflate was tried too, but it needs a whole gzip file in memory at once. So it can't read a day in blocks, or a download that was cut off.
 
 ## How a stream ends
 
@@ -76,4 +85,5 @@ Two things don't end a stream. A type that isn't in the specification goes to `o
 - A plain file without gzip has no checksum. If it was cut exactly between two messages, it looks complete.
 - It can't always tell that a file isn't ITCH. The first two bytes are read as a length. `itch replay` refuses an input with no whole message, such as a short text file or an empty one, with exit code 1. A longer file that isn't ITCH can read as unknown or malformed messages and exit with 0, so look at the message counts.
 - A message is only valid until the next call to `next()`.
+- `itch replay` has no option for the second thread or for zlib-ng yet.
 - A `Reader` belongs to one thread. With `threads = 2` it starts and stops the second one by itself.

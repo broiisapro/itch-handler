@@ -8,11 +8,6 @@
     "benchmark",
     "cli11",
     "gtest",
-    {
-      "name": "libdeflate",
-      "default-features": false,
-      "features": ["decompression", "gzip"]
-    },
     "yaml-cpp",
     "zlib",
     "zlib-ng"
