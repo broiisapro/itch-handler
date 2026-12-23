@@ -49,7 +49,7 @@
       "name": "base",
       "hidden": true,
       "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error" }
+      "execution": { "noTestsAction": "error", "jobs": 4 }
     },
     { "name": "release", "inherits": "base", "configurePreset": "release" },
     { "name": "debug", "inherits": "base", "configurePreset": "debug" },
