@@ -143,6 +143,7 @@ void Listener::take_messages(std::span<const std::byte> bytes) {
   ++counts_.packets;
   if (begin > next_ && held_size_ >= options_.held_bytes) {
     expect(end);  // no room, so it counts as lost
+    forget_requests(begin, end);
     return;
   }
   expect(begin);
@@ -174,6 +175,20 @@ void Listener::expect(std::uint64_t next) {
     ++counts_.gaps;
     gaps_[known_] = {.end = next, .due = now_ + options_.reorder_wait};
     known_ = next;
+  }
+}
+
+// The sender has these messages, so requests for them were not in vain.
+void Listener::forget_requests(std::uint64_t begin, std::uint64_t end) {
+  auto it = gaps_.upper_bound(begin);
+  if (it != gaps_.begin()) {
+    --it;
+  }
+  for (; it != gaps_.end() && it->first < end; ++it) {
+    if (it->second.end > begin) {
+      it->second.requests = 0;
+      it->second.due = now_;
+    }
   }
 }
 
@@ -221,13 +236,17 @@ void Listener::give_out(const Packet& packet) {
 // everything before the messages that are missing for good has been given out.
 void Listener::ask() {
   int looked_at = 0;
+  std::size_t expected = held_size_;  // with the answers
   for (auto it = gaps_.begin(); it != gaps_.end() && looked_at < kMostGapsAtOnce;
        ++it, ++looked_at) {
     const std::uint64_t begin = it->first;
     Gap& gap = it->second;
     const bool is_first = begin == next_;
-    if (!is_first && held_size_ >= options_.held_bytes) {
-      break;  // there would be no room for the answer
+    if (!is_first) {  // the first answer is given out at once and needs no room
+      expected += kMaxPacketBytes;
+      if (expected > options_.held_bytes) {
+        break;
+      }
     }
     if (gap.due > now_) {
       continue;

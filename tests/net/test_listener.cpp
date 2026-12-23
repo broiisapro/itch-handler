@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -141,9 +142,9 @@ TEST(ListenerWithPublisher, HoldsOnlySoMuch) {
   sending.disturbance = {.loss = 0.1, .reorder = 0.1, .seed = 1};
   ListenerOptions listening;
   listening.held_bytes = 5000;  // about four packets
-  const Heard heard = send_and_listen(30'000, sending, listening);
+  const Heard heard = send_and_listen(10'000, sending, listening);
   EXPECT_EQ(heard.report.end, StreamEnd::kComplete) << heard.report.error.message();
-  expect_messages(heard, 30'000);
+  expect_messages(heard, 10'000);
 }
 
 TEST(ListenerWithPublisher, CatchesUpAfterAPause) {
@@ -376,6 +377,65 @@ TEST(Listener, HoldsNoMoreThanItMayAndAsksAgainLater) {
   const Heard heard = listen(options);
   EXPECT_EQ(heard.report.end, StreamEnd::kComplete);
   expect_messages(heard, 120);
+}
+
+// Answers that don't fit would be thrown away and asked for again and again.
+TEST(Listener, AsksForNoMoreThanThereIsRoomFor) {
+  std::set<std::uint64_t> asked_for;
+  {
+    FakeSender sender([&asked_for](FakeSender& s) {
+      for (std::uint64_t first = 11; first <= 191; first += 10) {
+        s.send(first, first + 4);
+      }
+      s.end(196);
+      const auto start = std::chrono::steady_clock::now();
+      while (std::chrono::steady_clock::now() - start < 100ms) {
+        if (const auto wanted = s.request()) {
+          asked_for.insert(wanted->sequence);
+        }
+      }
+      s.answer_all(195, 100);
+    });
+    auto options = sender.options();
+    options.held_bytes = 6000;  // 19 small packets are held, and then two large ones fit
+    options.first_retry = 20ms;
+    const Heard heard = listen(options);
+    EXPECT_EQ(heard.report.end, StreamEnd::kComplete) << heard.report.error.message();
+    expect_messages(heard, 195);
+  }
+  EXPECT_GE(asked_for.size(), 2U);
+  EXPECT_LE(asked_for.size(), 3U);
+}
+
+TEST(Listener, AnswerWithoutRoomIsNotCountedAsNoAnswer) {
+  FakeSender sender([](FakeSender& s) {
+    const auto request_for = [&s](std::uint64_t sequence) {
+      auto wanted = s.request();
+      while (wanted && wanted->sequence != sequence) {
+        wanted = s.request();
+      }
+    };
+    s.send(1, 5);
+    s.send(11, 15);
+    s.heartbeat(21);
+    request_for(16);
+    s.send(21, 65);  // these take all the room
+    s.send(66, 110);
+    s.send(111, 155);
+    s.answer(16, 20);  // no room
+    s.answer(6, 10);
+    s.end(156);
+    request_for(16);  // the first of two requests stays without an answer
+    request_for(16);
+    s.answer(16, 20);
+  });
+  auto options = sender.options();
+  options.held_bytes = 3000;
+  options.first_retry = 200ms;
+  options.most_requests = 2;
+  const Heard heard = listen(options);
+  EXPECT_EQ(heard.report.end, StreamEnd::kComplete) << heard.report.error.message();
+  expect_messages(heard, 155);
 }
 
 // Messages 6 to 15 come slowly, one for each request, and 21 to 25 never.

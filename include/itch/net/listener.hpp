@@ -47,7 +47,7 @@ struct ListenerOptions {
   std::chrono::milliseconds first_retry{20};
   // How often to ask for the same messages before giving up.
   int most_requests = 15;
-  // How much to keep of what came after a gap. When it is full, only the oldest gap is asked for.
+  // How much to keep of what came after a gap. No more is asked for than there is room for.
   std::size_t held_bytes = std::size_t{64} << 20;
 };
 
@@ -99,6 +99,7 @@ class Listener final : public feed::ByteSource {
   void take(std::span<const std::byte> bytes, bool is_answer);
   void take_messages(std::span<const std::byte> bytes);
   void expect(std::uint64_t next);
+  void forget_requests(std::uint64_t begin, std::uint64_t end);
   bool fill(std::uint64_t begin, std::uint64_t end);
   void give_out(const Packet& packet);
   void ask();
