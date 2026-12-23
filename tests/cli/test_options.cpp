@@ -40,12 +40,15 @@ TEST(Options, DashMeansStandardInput) {
 TEST(Options, EveryOption) {
   const ReplayOptions options =
       parse({"replay", "day.gz", "--out", "o", "--symbols", "AAPL,BRK.A", "--from", "09:30",
-             "--until", "16:00", "--max-messages", "5000000000", "--summary"});
+             "--until", "16:00", "--max-messages", "5000000000", "--summary", "--threads", "2",
+             "--inflate", "zlib-ng"});
   EXPECT_EQ(options.symbols, (std::vector<std::string>{"AAPL", "BRK.A"}));
   EXPECT_EQ(options.from, (9 * 60 + 30) * kMinute);
   EXPECT_EQ(options.until, 16 * 60 * kMinute);
   EXPECT_EQ(options.max_messages, 5'000'000'000U);
   EXPECT_TRUE(options.summary);
+  EXPECT_EQ(options.reader.threads, 2U);
+  EXPECT_EQ(options.reader.inflate, itch::feed::Inflate::kZlibNg);
 }
 
 TEST(Options, WrongUsageIsRefused) {
@@ -64,6 +67,9 @@ TEST(Options, WrongUsageIsRefused) {
       {"replay", "day.gz", "--out", "o", "--symbols", "TOOLONGNAME"},
       {"replay", "day.gz", "--out", "o", "--symbols", "AAPL,"},
       {"replay", "day.gz", "--out", "o", "--nonsense"},
+      {"replay", "day.gz", "--out", "o", "--threads", "0"},
+      {"replay", "day.gz", "--out", "o", "--threads", "3"},
+      {"replay", "day.gz", "--out", "o", "--inflate", "gzip"},
   };
   for (const auto& arguments : wrong) {
     std::string line;

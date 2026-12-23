@@ -14,6 +14,7 @@
 #include "itch/messages.hpp"
 #include "itchgen/encode.hpp"
 #include "itchgen/writer.hpp"
+#include "temporary.hpp"
 
 namespace {
 
@@ -25,7 +26,7 @@ class Writer : public testing::Test {
  protected:
   void SetUp() override {
     const auto* test = testing::UnitTest::GetInstance()->current_test_info();
-    folder_ = std::filesystem::path(testing::TempDir()) / (std::string("itchgen_") + test->name());
+    folder_ = temporary(std::string("itchgen_") + test->name());
     std::filesystem::remove_all(folder_);
     std::filesystem::create_directories(folder_);
   }
