@@ -25,7 +25,6 @@ endif()
 
 # Found here once, so every folder below can link them.
 find_package(ZLIB REQUIRED)
-find_package(unordered_dense CONFIG REQUIRED)
 find_package(yaml-cpp CONFIG REQUIRED)
 find_package(CLI11 CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
