@@ -1,0 +1,46 @@
+# The excuse for a cross being printed lasts 10 ms from the Q. An order message for the stock
+# exactly 10 ms after it changes nothing. One that comes 1 ns later, while the book is still
+# crossed, is a violation, also when it is a fill (C with printable N). A late message for another
+# stock doesn't end a stock's excuse.
+stocks: {ABC: 1, XYZ: 2}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: R, stock: XYZ}                                  # 3
+  - {type: H, stock: ABC, trading_state: T}                # 4
+  - {type: H, stock: XYZ, trading_state: T}                # 5
+  - {type: S, time: "09:30:00", event: Q}                  # 6
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 7
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: S, shares: 100, price: 10.05}    # 8
+  - {type: A, time: "09:30:03", stock: ABC, ref: 3, side: S, shares: 100, price: 10.06}    # 9
+  - {type: A, time: "09:30:04", stock: XYZ, ref: 11, side: B, shares: 100, price: 20.00}   # 10
+  - {type: A, time: "09:30:05", stock: XYZ, ref: 12, side: S, shares: 100, price: 20.05}   # 11
+  - {type: A, time: "09:30:06", stock: XYZ, ref: 13, side: S, shares: 100, price: 20.06}   # 12
+  - {type: H, time: "10:00:00", stock: ABC, trading_state: H, reason: T1}                  # 13
+  - {type: H, stock: XYZ, trading_state: H, reason: T1}                                    # 14
+  - {type: A, time: "10:00:01", stock: ABC, ref: 4, side: B, shares: 100, price: 10.10}
+  # 15: ABC is crossed: explained.
+  - {type: A, time: "10:00:02", stock: ABC, ref: 5, side: B, shares: 100, price: 10.08}    # 16
+  - {type: A, time: "10:00:03", stock: XYZ, ref: 14, side: B, shares: 100, price: 20.10}
+  # 17: XYZ is crossed: explained.
+  - {type: A, time: "10:00:04", stock: XYZ, ref: 15, side: B, shares: 100, price: 20.08}   # 18
+  - {type: H, time: "10:05:00", stock: ABC, trading_state: Q}                              # 19
+  - {type: H, stock: XYZ, trading_state: Q}                                                # 20
+  - {type: Q, time: "10:10:00", stock: ABC, shares: 200, price: 10.06, match: 1, cross_type: H}
+  # 21
+  - {type: H, stock: ABC, trading_state: T, reason: T3}                                    # 22
+  - {type: Q, stock: XYZ, shares: 200, price: 20.06, match: 2, cross_type: H}              # 23
+  - {type: H, stock: XYZ, trading_state: T, reason: T3}                                    # 24
+  - {type: C, stock: ABC, ref: 4, shares: 100, match: 3, printable: "N", price: 10.06}     # 25
+  - {type: C, stock: XYZ, ref: 14, shares: 100, match: 4, printable: "N", price: 20.06}    # 26
+  - {type: X, time: "10:10:00.010", stock: ABC, ref: 1, shares: 40}
+  # 27: exactly 10 ms after the Q. No violation.
+  - {type: C, stock: XYZ, ref: 12, shares: 40, match: 5, printable: "N", price: 20.06}
+  # 28: exactly 10 ms too. 60 of order 12 are left, and XYZ is still crossed.
+  - {type: C, time: "10:10:00.010000001", stock: ABC, ref: 2, shares: 40, match: 6, printable: "N", price: 10.06}
+  # 29: 1 ns too late for ABC, which is still crossed: 10.08 against 10.05.
+  - {type: D, stock: XYZ, ref: 11}
+  # 30: too late for XYZ: 20.08 against 20.05. Order 11 is far from the best bid.
+  - {type: C, stock: ABC, ref: 5, shares: 100, match: 7, printable: "N", price: 10.06}
+  # 31: ABC is uncrossed. Order 1 has 100 - 40 = 60 shares.

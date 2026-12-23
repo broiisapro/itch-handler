@@ -1,0 +1,33 @@
+# A halted stock's book is crossed when it reopens with a cross. The Q comes first, the stock trades
+# again in the same nanosecond, and only then the fills, as C with printable N. The crossed book
+# stays explained while they uncross it. The excuse ends there: the next order that crosses the book
+# is a violation like any other.
+stocks: {ABC: 1}
+
+messages:
+  - {type: S, time: "03:00:00", event: O}                  # 1
+  - {type: R, stock: ABC}                                  # 2
+  - {type: H, stock: ABC, trading_state: T}                # 3
+  - {type: S, time: "09:30:00", event: Q}                  # 4
+  - {type: A, time: "09:30:01", stock: ABC, ref: 1, side: B, shares: 100, price: 10.00}    # 5
+  - {type: A, time: "09:30:02", stock: ABC, ref: 2, side: S, shares: 100, price: 10.05}    # 6
+  - {type: A, time: "09:30:03", stock: ABC, ref: 3, side: S, shares: 100, price: 10.06}    # 7
+  - {type: A, time: "09:30:04", stock: ABC, ref: 4, side: S, shares: 50, price: 10.12}     # 8
+  - {type: H, time: "10:00:00", stock: ABC, trading_state: H, reason: T1}                  # 9
+  - {type: A, time: "10:00:01", stock: ABC, ref: 5, side: B, shares: 100, price: 10.10}
+  # 10: bid above ask while halted: explained.
+  - {type: A, time: "10:00:02", stock: ABC, ref: 6, side: B, shares: 100, price: 10.08}
+  # 11: a second bid above the ask. The book is crossed already, so nothing more is reported.
+  - {type: H, time: "10:05:00", stock: ABC, trading_state: Q}                              # 12
+  - {type: Q, time: "10:10:00", stock: ABC, shares: 200, price: 10.06, match: 1, cross_type: H}
+  # 13: the reopening cross.
+  - {type: H, stock: ABC, trading_state: T, reason: T3}
+  # 14: trading again, in the same nanosecond, and the fills haven't come yet. Still explained.
+  - {type: C, stock: ABC, ref: 5, shares: 100, match: 2, printable: "N", price: 10.06}
+  # 15: the best bid is now 10.08, still above 10.05.
+  - {type: C, stock: ABC, ref: 6, shares: 100, match: 3, printable: "N", price: 10.06}
+  # 16: the best bid is 10.00 again. Uncrossed.
+  - {type: C, stock: ABC, ref: 2, shares: 100, match: 4, printable: "N", price: 10.06}     # 17
+  - {type: C, stock: ABC, ref: 3, shares: 100, match: 5, printable: "N", price: 10.06}     # 18
+  - {type: A, time: "10:10:00.005", stock: ABC, ref: 7, side: B, shares: 30, price: 10.20}
+  # 19: 10.20 is above the ask of 10.12, 5 ms after the Q. Not explained: the cross is over.
