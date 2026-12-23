@@ -10,6 +10,7 @@ This page is the overview. Each part has its own:
 - [Order books and checks](book.md)
 - [Network](network.md)
 - [Output files](output.md)
+- [Hardware parser](hardware.md), only simulated
 - [Testing](testing.md)
 
 ## How data moves

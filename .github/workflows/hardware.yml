@@ -48,6 +48,8 @@ jobs:
       - run: cmake --build --preset release --target itch itchgen
       # Also with a parser that has one wrong bit, which the comparison must notice.
       - run: make -C hw compare-check INPUT=tests/data/slice.itch
+      # The clocks for each message, against a table worked out by hand.
+      - run: make -C hw report-check
       - name: Compare on a made-up day
         run: |
           mkdir -p data

@@ -19,8 +19,9 @@ A replay of Nasdaq's whole file for 30 December 2019:
 | Opening and closing crosses with shares | 5,623, each at a price that fits the quotes around it |
 | Closing cross of Apple and Microsoft | $291.52 and $157.59, the same as the published closing prices |
 | The same input twice | Identical files |
+| Sent over UDP, with 1 % of the packets lost on purpose on each side | Identical files, after filling 174,886 gaps |
 
-Measured at commit `3801c8d` on an Apple M5 with 32 GB, where the replay needed 307 MB of memory at most. The closing prices are Yahoo Finance's, with Apple's multiplied by four for its later split. [docs/testing.md](docs/testing.md) has the commands to repeat this and says what each check means.
+Measured at commit `3801c8d`, and the UDP row at `a478550`, on an Apple M5 with 32 GB. The replay needed 307 MB of memory at most. The closing prices are Yahoo Finance's, with Apple's multiplied by four for its later split. [docs/testing.md](docs/testing.md) has the commands to repeat this and says what each check means.
 
 ## How fast is it?
 
@@ -28,9 +29,12 @@ Measured at commit `3801c8d` on an Apple M5 with 32 GB, where the replay needed 
 |---|---|---|
 | `decode` | Decoding, from memory | pending |
 | `book` | Decoding and rebuilding the books, from memory | pending |
-| `e2e` | The same, with unzipping the file | pending |
+| `e2e` | The same, with unzipping the file by zlib | pending |
+| `e2e`, 2 threads | Unzipping on a second thread | pending |
+| `e2e`, zlib-ng | Unzipping by zlib-ng | pending |
+| `e2e`, 2 threads and zlib-ng | Both | pending |
 
-Speeds only mean something on a machine that does nothing else, and that measurement is still to come. `scripts/run_benchmarks.sh` does it, and refuses to start on a busy machine.
+Speeds only mean something on a machine that does nothing else, and that measurement is still to come. `scripts/run_benchmarks.sh` does it, and gives up when the machine stays busy.
 
 ## How it works
 
@@ -43,7 +47,7 @@ flowchart LR
     records --> python["itchtools (Python)<br>Parquet and reports"]
 ```
 
-[docs/architecture.md](docs/architecture.md) is the overview. There is a page for the [reader and decoder](docs/feed.md), the [order books](docs/book.md), the [network part](docs/network.md), the [output files](docs/output.md) and the [tests](docs/testing.md).
+[docs/architecture.md](docs/architecture.md) is the overview. There is a page for the [reader and decoder](docs/feed.md), the [order books](docs/book.md), the [network part](docs/network.md), the [output files](docs/output.md), the [hardware parser](docs/hardware.md) and the [tests](docs/testing.md).
 
 ## Build
 
@@ -92,6 +96,7 @@ uv run --project py itchtools to-parquet ./data/sample ./data/sample-parquet
 - It reads files, and network streams from its own sender. It can't join Nasdaq's live feed.
 - The feed only shows displayed orders, so the books don't have hidden ones.
 - A crossed book counts as normal while an auction's trades are still being printed, for at most 10 ms. The specification gives no limit, so that number is a choice.
+- The [hardware parser](docs/hardware.md) in `hw` is only simulated, and reads three of the 23 message types.
 - It is tested with clang on Apple Silicon and on x86-64 Linux. GCC isn't supported.
 
 The page of each part lists its other limits.
