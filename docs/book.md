@@ -69,7 +69,7 @@ The specification sets no such limit: **the 10 ms is this project's own choice.*
 
 ## Why this way
 
-- **One hash map for all orders.** Order numbers are unique within a day, so the stocks can share one map.
+- **One hash table for all orders.** Order numbers are unique within a day, so the stocks can share it. It is a flat array of the project's own, because nearly every message needs a lookup and removing an order from a general hash map touches several places in memory. The price is memory: at least half of the array stays free.
 - **Sorted price levels for each stock,** with the best price at the end, because most changes happen there. [architecture.md](architecture.md) compares both choices with the alternatives.
 - **Slots that are used again.** The place of a removed order goes to a later one. Memory only grows when there are more orders, or more price levels, than ever before, and a test checks that.
 - **A template for the sink,** so the calls can be inlined.

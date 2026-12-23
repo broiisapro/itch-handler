@@ -68,7 +68,7 @@ uv run --project py itchtools to-parquet ./data/20191230 ./data/20191230-parquet
 uv run --project py itchtools crosses ./data/20191230-parquet ./data/20191230-crosses.csv
 ```
 
-What commit `94ba606` found on it, on an Apple M5:
+What commit `3801c8d` found on it, on an Apple M5:
 
 | | |
 |---|---|
@@ -78,7 +78,7 @@ What commit `94ba606` found on it, on an Apple M5:
 | Explained violations | 30 crossed books, all in stocks that weren't trading at that moment |
 | Opening crosses with shares | 3,086: 2,673 inside the quotes, 413 explained, 0 unexplained |
 | Closing crosses with shares | 2,537: 2,285 inside the quotes, 252 explained, 0 unexplained |
-| Memory at most | 219 MB |
+| Memory at most | 307 MB |
 
 A cross is *inside* when its price is within the best bid and ask from before it, and *explained* when it is outside them only because it filled displayed orders with a better price.
 
