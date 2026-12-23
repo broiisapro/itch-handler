@@ -134,6 +134,21 @@ Writes one Markdown page. The counts of messages, orders and violations come fro
 Parquet files, so give both folders from the same replay. A price at 10:00 is the best
 bid, the best ask and the last printable trade that wasn't broken, up to 10:00:00.
 
+## Checking closing prices against Tiingo
+
+```
+TIINGO_API_KEY=... uv run itchtools check-eod <folder of Parquet files> --date 2019-12-30
+```
+
+Compares the closing cross of up to 40 stocks, those with the most money traded in it,
+with [Tiingo](https://www.tiingo.com)'s unadjusted close for that day, and prints a table of
+matches, mismatches and missing stocks. It exits with 0 only when every one matches. Give
+the date of the data: the Parquet files don't carry it.
+
+A free Tiingo key is enough (50 requests an hour). The key is read from `TIINGO_API_KEY`,
+sent only to Tiingo, and neither printed nor saved. Answers are kept in
+`~/.cache/itch-handler/tiingo/`, so running it again asks only for what is missing.
+
 ## Comparing with expected results
 
 ```
