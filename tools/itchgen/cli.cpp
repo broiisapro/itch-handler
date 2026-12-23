@@ -30,6 +30,18 @@ void cut_off(const std::filesystem::path& path, std::uint64_t bytes) {
   std::filesystem::resize_file(path, size - bytes);
 }
 
+void create_folder_of(const std::filesystem::path& file) {
+  const std::filesystem::path folder = file.parent_path();
+  if (folder.empty()) {
+    return;
+  }
+  std::error_code error;
+  std::filesystem::create_directories(folder, error);
+  if (error) {
+    throw std::runtime_error("can't create the folder " + folder.string() + ": " + error.message());
+  }
+}
+
 // Half a file is worse than none.
 void remove_partial(const std::filesystem::path& path) {
   std::error_code ignored;
@@ -85,6 +97,7 @@ int run_cli(int argc, const char* const* argv, std::ostream& out, std::ostream& 
     } else {
       check_options(random);
     }
+    create_folder_of(output);
     StreamWriter writer(output, compression_for(output));
     try {
       if (from_file->count() != 0) {
