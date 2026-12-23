@@ -64,6 +64,8 @@ bash scripts/ci/format.sh    # C++ formatting. Add --fix to correct it
 bash scripts/ci/python.sh    # lint, formatting and tests of the Python code
 ```
 
+`scripts/ci/verify.sh` runs everything in one go on a new clone: the build, all tests with and without sanitizers, a scenario with a known result, and two replays of the first 512 MB of a real day that must give the same files. It leaves the clone, 2.6 GB, in the temporary folder. With `--skip-download` it uses a made-up day.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
