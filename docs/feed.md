@@ -27,7 +27,7 @@ int main() {
 }
 ```
 
-On the made-up day of the [README](../README.md) this prints `398919 adds in 1000000 messages, complete`.
+On the made-up day of the [README](../README.md) this prints `36101 adds in 90462 messages, complete`.
 
 ## How it works
 
