@@ -35,6 +35,8 @@ class ListenerCategory final : public std::error_category {
         return "the sender started another session";
       case ListenerError::kEmptyMessage:
         return "the sender sent a message without content";
+      case ListenerError::kWrongEnd:
+        return "the sender marked the end of the session before its last message";
     }
     return "unknown error";
   }
@@ -69,6 +71,10 @@ std::size_t Listener::do_read(std::span<std::byte> out) {
     ready_.clear();
     given_ = 0;
     if (error_ || complete()) {
+      return 0;
+    }
+    if (cancelled_.load(std::memory_order_relaxed)) {
+      error_ = std::make_error_code(std::errc::operation_canceled);
       return 0;
     }
     now_ = Clock::now();
@@ -131,7 +137,17 @@ void Listener::take(std::span<const std::byte> bytes, bool is_answer) {
     return;
   }
   if (packet->is_end_of_session()) {
-    end_ = packet->sequence();
+    if (packet->sequence() < known_) {
+      error_ = ListenerError::kWrongEnd;
+      return;
+    }
+    if (!end_) {
+      end_ = packet->sequence();
+    }
+  }
+  if (is_beyond_end(packet->sequence())) {
+    error_ = ListenerError::kWrongEnd;
+    return;
   }
   expect(packet->sequence());
 }
@@ -141,6 +157,10 @@ void Listener::take_messages(std::span<const std::byte> bytes) {
   const std::uint64_t begin = packet.sequence();
   const std::uint64_t end = begin + packet.messages();
   ++counts_.packets;
+  if (is_beyond_end(end)) {
+    error_ = ListenerError::kWrongEnd;
+    return;
+  }
   if (begin > next_ && held_size_ >= options_.held_bytes) {
     expect(end);  // no room, so it counts as lost
     forget_requests(begin, end);
