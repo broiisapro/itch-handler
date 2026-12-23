@@ -29,9 +29,12 @@ inline void reset(Vitch_parser& top) {
   top.rst = 0;
 }
 
-// Calls take(byte) for every byte of a file, gzipped or not, for as long as it returns true. Says
-// on stderr when the file can't be opened or is damaged, and returns false. A gzip file that was
-// cut off just ends, as it does for the C++ reader.
+// Calls take(byte) for every byte of a file, gzipped or not, until it returns false. Says on stderr
+// when the file can't be opened or is damaged, and returns false. A gzip file that was cut off just
+// ends, as it does for the C++ reader.
+//
+// The file is read to its end even after take() has had enough. zlib only finds damage when it gets
+// there, and the damaged bytes before that can look like the end of the stream.
 template <class Take>
 bool for_each_byte(const char* path, Take take) {
   // gzopen reads a file that isn't gzipped as it is.
@@ -43,7 +46,7 @@ bool for_each_byte(const char* path, Take take) {
   std::array<std::uint8_t, 1 << 16> block{};
   int size = 0;
   bool more = true;
-  while (more && (size = gzread(in, block.data(), block.size())) > 0) {
+  while ((size = gzread(in, block.data(), block.size())) > 0) {
     for (int i = 0; more && i < size; ++i) {
       more = take(block[static_cast<std::size_t>(i)]);
     }
