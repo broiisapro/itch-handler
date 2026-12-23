@@ -67,7 +67,7 @@ mkdir -p data
 
 The output folder holds the best bid and ask after every change, the trades, the stock names, anything that was wrong with a book, and a summary.
 
-- `itch replay` can also write only some stocks (`--symbols AAPL,MSFT`) or part of the day (`--from 09:30 --until 10:00`).
+- `itch replay` can also write only some stocks (`--symbols AAPL,MSFT`) or part of the day (`--from 09:30 --until 10:00`). `--threads 2` unzips on a second thread, and `--inflate zlib-ng` uses another library for it. The files that come out are the same.
 - `itch stats <file>` counts the messages by type.
 - `itch bench --input <file>` measures how many messages a second this machine handles.
 
@@ -90,14 +90,13 @@ uv run --project py itchtools to-parquet ./data/sample ./data/sample-parquet
 - It reads files. It doesn't connect to a live feed.
 - The feed only shows displayed orders, so the books don't have hidden ones.
 - A crossed book counts as normal while an auction's trades are still being printed, for at most 10 ms. The specification gives no limit, so that number is a choice.
-- `itch replay` runs in one thread. The library can unzip on a second one.
 - It is tested with clang on Apple Silicon and on x86-64 Linux. GCC isn't supported.
 
 The page of each part lists its other limits.
 
 ## Checks
 
-CI runs the tests on macOS, the tests with AddressSanitizer and UndefinedBehaviorSanitizer on Linux, a short round of fuzzing, and these two:
+CI runs the tests on macOS, the tests with AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer on Linux, a short round of fuzzing, and these two:
 
 ```bash
 bash scripts/ci/format.sh    # C++ formatting. Add --fix to correct it

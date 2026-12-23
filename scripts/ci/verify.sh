@@ -72,6 +72,9 @@ check "tests, release" "100% tests passed" ctest --preset release
 check "configure, sanitizers" "" cmake --preset asan
 check "build, sanitizers" "" cmake --build --preset asan
 check "tests, sanitizers" "100% tests passed" ctest --preset asan
+check "configure, thread sanitizer" "" cmake --preset tsan
+check "build, thread sanitizer" "" cmake --build --preset tsan
+check "tests, thread sanitizer" "100% tests passed" ctest --preset tsan
 check "install the Python packages" "" in_py uv sync --frozen
 check "tests, Python" "passed" in_py uv run pytest -q
 

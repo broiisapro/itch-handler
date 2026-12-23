@@ -10,7 +10,7 @@ Only the newest release and the `main` branch are fixed.
 
 ## What is checked already
 
-- Every pull request runs all tests with AddressSanitizer and UndefinedBehaviorSanitizer, and fuzzes the reader and the decoder for a minute each. Every night they are fuzzed for ten minutes each.
+- Every pull request runs all tests with AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer, and fuzzes the reader and the decoder for a minute each. Every night they are fuzzed for ten minutes each.
 - The packages the build needs have fixed versions, and the steps in CI are pinned to a commit.
 
 A release holds the source and a `SHA256SUMS` file. To check a download:
