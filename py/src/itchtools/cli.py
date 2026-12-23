@@ -1,12 +1,20 @@
 """The `itchtools` command."""
 
 import argparse
+import datetime
 import sys
 from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
 
 from itchtools.errors import BadInput
+
+
+def day(text: str) -> str:
+    try:
+        return datetime.date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a date like 2019-12-30: {text!r}") from None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -53,6 +61,16 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("source", metavar="parquet", type=Path, help="what to-parquet wrote")
     report.add_argument("target", metavar="out.md", type=Path, help="the page to write")
     report.set_defaults(run=run_report)
+
+    check_eod = commands.add_parser(
+        "check-eod",
+        help="compare the closing crosses with an outside closing price",
+        description="Compares up to 40 closing crosses with Tiingo. Needs TIINGO_API_KEY.",
+    )
+    check_eod.add_argument("source", metavar="parquet", type=Path, help="what to-parquet wrote")
+    check_eod.add_argument("--date", required=True, type=day, help="the day, as YYYY-MM-DD")
+    check_eod.add_argument("--cache", type=Path, help="where the answers are kept")
+    check_eod.set_defaults(run=run_check_eod)
     return parser
 
 
@@ -76,6 +94,14 @@ def run_report(args: argparse.Namespace) -> int:
 
     report.write(args.replay, args.source, args.target)
     return 0
+
+
+def run_check_eod(args: argparse.Namespace) -> int:
+    from itchtools import eod
+
+    lines, all_match = eod.check(args.source, args.date, args.cache or eod.DEFAULT_CACHE)
+    print("\n".join(lines))
+    return 0 if all_match else 1
 
 
 def run_to_parquet(args: argparse.Namespace) -> int:

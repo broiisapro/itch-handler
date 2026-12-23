@@ -4,7 +4,7 @@
 
 namespace itch {
 
-// The version of the library, for example "0.1.0". It comes from CMakeLists.txt.
+// The version of the library, for example "1.0.0". It comes from CMakeLists.txt.
 std::string_view version() noexcept;
 
 }  // namespace itch
