@@ -3,6 +3,7 @@
 // from outside, and nothing here is linked with it.
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
 #include <cstdint>
@@ -21,8 +22,10 @@ std::string quoted(const std::filesystem::path& path) { return "\"" + path.strin
 class ReplayOfADay : public testing::TestWithParam<std::uint64_t> {};
 
 TEST_P(ReplayOfADay, FindsWhatTheGeneratorSaysItWrote) {
+  // The process number keeps apart the runs of two builds that test at the same time.
   const std::filesystem::path folder =
-      std::filesystem::path(testing::TempDir()) / ("golden_day_" + std::to_string(GetParam()));
+      std::filesystem::path(testing::TempDir()) /
+      ("golden_day_" + std::to_string(GetParam()) + "_" + std::to_string(::getpid()));
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
 
