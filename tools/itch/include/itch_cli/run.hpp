@@ -108,8 +108,15 @@ int run_listen(const ListenOptions& options, std::ostream& out, std::ostream& er
     err << "itch: messages " << counts.first_missing << " to " << counts.last_missing
         << " never came\n";
   }
-  out << "received " << counts.packets << " packets: " << counts.gaps << " gaps filled by "
-      << counts.requests << " requests, " << counts.duplicates << " duplicates\n";
+  // Gaps are only known to be filled when the stream was followed to the end of the session.
+  if (code == kSucceeded && !options.replay.max_messages && !options.replay.until) {
+    out << "received " << counts.packets << " packets: " << counts.gaps << " gaps filled by "
+        << counts.requests << " requests, ";
+  } else {
+    out << "received " << counts.packets << " packets: " << counts.gaps << " gaps found, "
+        << counts.requests << " requests, ";
+  }
+  out << counts.duplicates << " duplicates\n";
   return code;
 }
 
