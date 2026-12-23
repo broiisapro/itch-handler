@@ -25,16 +25,20 @@ Measured at commit `3801c8d`, and the UDP row at `a478550`, on an Apple M5 with 
 
 ## How fast is it?
 
-| Mode | What it measures | Messages a second |
-|---|---|---|
-| `decode` | Decoding, from memory | pending |
-| `book` | Decoding and rebuilding the books, from memory | pending |
-| `e2e` | The same, with unzipping the file by zlib | pending |
-| `e2e`, 2 threads | Unzipping on a second thread | pending |
-| `e2e`, zlib-ng | Unzipping by zlib-ng | pending |
-| `e2e`, 2 threads and zlib-ng | Both | pending |
+Millions of messages a second, over the whole file for 30 December 2019 (268,744,780 messages):
 
-Speeds only mean something on a machine that does nothing else, and that measurement is still to come. `scripts/run_benchmarks.sh` does it, and gives up when the machine stays busy.
+| Mode | What it measures | Median | Range |
+|---|---|---|---|
+| `decode` | Decoding, from memory | 189.71 | 181.42 to 189.94 |
+| `book` | Decoding and rebuilding the books, from memory | 12.54 | 12.03 to 12.57 |
+| `e2e` | The same, with unzipping the file by zlib | 6.95 | 6.92 to 7.11 |
+| `e2e`, 2 threads | Unzipping on a second thread | 11.96 | 11.94 to 12.01 |
+| `e2e`, zlib-ng | Unzipping by zlib-ng | 7.75 | 7.72 to 7.82 |
+| `e2e`, 2 threads and zlib-ng | Both | 11.99 | 11.80 to 12.06 |
+
+The target was 10 million messages a second for `book` on one thread. It reaches that: the slowest of its five runs handled 12.03 million. With a second thread, unzipping the file costs little, and zlib-ng then makes no clear difference.
+
+Measured on 23 December 2026 at commit `a97eb35`, with five runs of each mode, on an Apple M5 with 10 cores, with Apple clang 21.0.0 (`clang-2100.5.3.3`) and `-O3 -DNDEBUG`. The load average was 2.50 at the start, the highest that `scripts/run_benchmarks.sh` accepts. That script repeats the measurement, and refuses a machine that stays busy.
 
 ## How it works
 
