@@ -53,7 +53,7 @@ Each part has its own folder:
 | `include/itch/book/order_books.hpp` | `OrderBooks`, which stores the orders and price levels |
 | `include/itch/book/sink.hpp` | `Sink`, the calls the books make for each trade, quote and violation |
 | `include/itch/book/counts.hpp` | `BookCounts`, the totals of a stream |
-| `include/itch/book/reconcile.hpp` | `reconcile`, which checks at the end that no order got lost |
+| `include/itch/book/reconcile.hpp` | `find_problem`, which checks at the end that no order got lost |
 | `include/itch/output/writer.hpp` | `OutputWriter`, which writes the output folder |
 | `include/itch/output/summary.hpp` | `Summary`, the counts in `summary.json` |
 
