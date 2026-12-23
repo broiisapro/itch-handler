@@ -7,7 +7,8 @@
 #
 # Stops at the first thing that fails and says what it was. Needs git, CMake, Ninja, a C++ compiler
 # and uv. Changes that aren't committed are not part of the clone.
-# The clone stays in the temporary folder, about a gigabyte. Delete it when you are done with it.
+# The clone stays in the temporary folder: 2.6 GB with the download, 0.5 GB without. Delete it when
+# you are done with it.
 set -euo pipefail
 
 readonly date=2019-12-30
