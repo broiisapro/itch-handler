@@ -7,7 +7,7 @@
 #
 # Stops at the first thing that fails and says what it was. Needs git, CMake, Ninja, a C++ compiler
 # and uv. Changes that aren't committed are not part of the clone.
-# The clone stays in the temporary folder: 2.6 GB with the download, 0.5 GB without. Delete it when
+# The clone stays in the temporary folder: 2.9 GB with the download, 0.8 GB without. Delete it when
 # you are done with it.
 set -euo pipefail
 
