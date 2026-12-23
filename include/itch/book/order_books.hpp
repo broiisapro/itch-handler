@@ -5,12 +5,13 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <string>
 #include <vector>
 
-#include "ankerl/unordered_dense.h"
+#include "itch/book/order_table.hpp"
 #include "itch/price.hpp"
 
 namespace itch::book {
@@ -39,7 +40,7 @@ struct Level {
 // Every resting order, and the price levels of every stock. It only stores: whether a message makes
 // sense is decided by the caller.
 //
-// Orders live in slots that are used again, and one hash map finds the slot of an order number.
+// Orders live in slots that are used again, and one table finds the slot of an order number.
 // Order numbers are unique for the whole day, so the stocks can share it. The orders at a price are
 // linked in the order they arrived. The levels of a side are a sorted vector with the best price at
 // the end, because nearly every change happens there.
@@ -47,16 +48,13 @@ struct Level {
 // Memory is only allocated when there are more orders, or more levels on a side, than ever before.
 class OrderBooks {
  public:
-  using Slot = std::uint32_t;
-  static constexpr Slot kNoSlot = std::numeric_limits<Slot>::max();
+  using Slot = OrderTable::Slot;
+  static constexpr Slot kNoSlot = OrderTable::kNoSlot;
 
   OrderBooks() : stocks_(std::size_t{std::numeric_limits<std::uint16_t>::max()} + 1) {}
 
   // kNoSlot when the order isn't in a book. A slot stays valid until its order is removed.
-  Slot find(std::uint64_t reference) const {
-    const auto found = slots_.find(reference);
-    return found == slots_.end() ? kNoSlot : found->second;
-  }
+  Slot find(std::uint64_t reference) const { return slots_.find(reference); }
 
   const Order& order(Slot slot) const { return nodes_[slot].order; }
 
@@ -65,7 +63,7 @@ class OrderBooks {
   bool add(const Order& order) {
     assert(order.shares > 0);
     const Slot slot = free_ == kNoSlot ? static_cast<Slot>(nodes_.size()) : free_;
-    if (!slots_.try_emplace(order.reference, slot).second) {
+    if (!slots_.insert(order.reference, slot)) {
       return false;
     }
     if (slot == free_) {
@@ -128,7 +126,7 @@ class OrderBooks {
   std::size_t size() const { return slots_.size(); }
 
   // Walks every queue of every level of every stock and compares what it finds with the totals of
-  // the levels, with the order of the prices and with the hash map. Returns the first difference in
+  // the levels, with the order of the prices and with the table. Returns the first difference in
   // words, or nothing when all is well. Slow: for tests and for the end of a stream.
   std::string find_problem() const;
 
@@ -146,12 +144,25 @@ class OrderBooks {
     return side == Side::kBuy ? left < right : left > right;
   }
 
-  // The level with this price, or the place where it belongs.
+  // The level with this price, or the place where it belongs. It is nearly always close to the best
+  // price, at the end. So this steps back from there, twice as far each time, until it has passed
+  // the price, and then searches the last step. A search that starts in the middle would read
+  // memory that hasn't been used for a long time.
   static std::vector<Level>::iterator find_level(std::vector<Level>& levels, Side side,
                                                  Price4 price) {
-    return std::lower_bound(
-        levels.begin(), levels.end(), price,
-        [side](const Level& level, Price4 wanted) { return is_worse(side, level.price, wanted); });
+    const auto worse = [side](const Level& level, Price4 wanted) {
+      return is_worse(side, level.price, wanted);
+    };
+    std::ptrdiff_t end = std::ssize(levels);
+    std::ptrdiff_t begin = end;
+    for (std::ptrdiff_t step = 1; begin > 0; step *= 2) {
+      begin = std::max<std::ptrdiff_t>(end - step, 0);
+      if (worse(levels[static_cast<std::size_t>(begin)], price)) {
+        break;
+      }
+      end = begin;
+    }
+    return std::lower_bound(levels.begin() + begin, levels.begin() + end, price, worse);
   }
 
   std::vector<Level>& side_levels(const Order& order) {
@@ -163,7 +174,7 @@ class OrderBooks {
     return find_level(side_levels(order), order.side, order.price);
   }
 
-  ankerl::unordered_dense::map<std::uint64_t, Slot> slots_;
+  OrderTable slots_;
   std::vector<Node> nodes_;
   Slot free_ = kNoSlot;
   std::vector<Stock> stocks_;  // by stock locate

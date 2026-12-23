@@ -41,6 +41,23 @@ TEST(OrderBooks, BestPriceIsLastOnBothSides) {
   EXPECT_EQ(books.find_problem(), "");
 }
 
+// Every price of a deep side, there or missing, from the best one to beyond the worst one.
+TEST(OrderBooks, EveryPriceOfADeepSideIsFound) {
+  for (const Side side : {Side::kBuy, Side::kSell}) {
+    for (std::uint32_t levels = 0; levels <= 40; ++levels) {
+      for (std::uint32_t price = 1; price <= 2 * levels + 1; ++price) {
+        OrderBooks books;
+        for (std::uint32_t i = 1; i <= levels; ++i) {
+          books.add({.reference = i, .price = {2 * i}, .shares = 1, .side = side});
+        }
+        books.add({.reference = 1000, .price = {price}, .shares = 1, .side = side});
+        ASSERT_EQ(books.levels(0, side).size(), levels + price % 2);
+        ASSERT_EQ(books.find_problem(), "") << levels << " levels, price " << price;
+      }
+    }
+  }
+}
+
 TEST(OrderBooks, OrdersAtAPriceKeepTheirTurn) {
   OrderBooks books;
   for (std::uint64_t reference = 1; reference <= 5; ++reference) {

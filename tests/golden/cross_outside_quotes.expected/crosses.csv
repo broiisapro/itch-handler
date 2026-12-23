@@ -1,0 +1,4 @@
+cross,stock,time,seq,shares,price,bid_before,ask_before,bid_left,ask_left,verdict
+opening,DEF,09:30:00.000000000,14,150,20.0500,19.9000,20.0000,19.9000,20.1000,explained
+closing,ABC,16:00:00.000000000,22,100,10.0200,10.0500,10.0800,10.0000,10.0800,explained
+closing,GHI,16:00:00.000000000,23,500,30.1000,30.0000,30.0500,30.0000,30.0500,unexplained

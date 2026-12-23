@@ -1,0 +1,5 @@
+ts,seq,locate,stock,kind,match,shares,price,side,printable,cross_type
+36600000000000,21,1,ABC,Q,1,200,100600,,true,H
+36600000000000,23,2,XYZ,Q,2,200,200500,,true,H
+36600000000000,25,1,ABC,C,3,100,100600,B,false,
+36600000000000,26,2,XYZ,C,4,100,200500,S,false,
