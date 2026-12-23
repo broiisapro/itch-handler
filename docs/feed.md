@@ -62,6 +62,6 @@ Two things don't end a stream. A type that isn't in the specification goes to `o
 
 - It reads TotalView-ITCH 5.0 only, in the format of Nasdaq's files: a 2-byte length, then the message.
 - A plain file without gzip has no checksum. If it was cut exactly between two messages, it looks complete.
-- It can't always tell that a file isn't ITCH. The first two bytes are read as a length. `itch replay` refuses an input with no whole message, such as a short text file or an empty one, with exit code 1. A longer file that isn't ITCH can read as unknown messages and exit with 0, so look at the message counts.
+- It can't always tell that a file isn't ITCH. The first two bytes are read as a length. `itch replay` refuses an input with no whole message, such as a short text file or an empty one, with exit code 1. A longer file that isn't ITCH can read as unknown or malformed messages and exit with 0, so look at the message counts.
 - A message is only valid until the next call to `next()`.
 - Everything runs in one thread.
