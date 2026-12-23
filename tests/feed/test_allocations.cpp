@@ -41,14 +41,18 @@ TEST(Decoder, NothingIsAllocatedPerMessage) {
     append_message(stream, wire("'D' 01"));        // malformed
   }
   const auto zipped = gzip(stream);
-  itch::feed::Reader reader(std::make_unique<itch::feed::MemorySource>(zipped));
-  itch::NullHandler handler;
+  for (const unsigned threads : {1U, 2U}) {
+    SCOPED_TRACE(threads);
+    itch::feed::Reader reader(std::make_unique<itch::feed::MemorySource>(zipped),
+                              {.threads = threads});
+    itch::NullHandler handler;
 
-  const std::uint64_t before = allocations;
-  EXPECT_GT(before, 0U) << "the counter doesn't work";
-  itch::feed::replay(reader, handler);
-  EXPECT_EQ(allocations - before, 0U);
-  EXPECT_EQ(reader.report().messages, 150'000U);
+    const std::uint64_t before = allocations;
+    EXPECT_GT(before, 0U) << "the counter doesn't work";
+    itch::feed::replay(reader, handler);
+    EXPECT_EQ(allocations - before, 0U);
+    EXPECT_EQ(reader.report().messages, 150'000U);
+  }
 }
 
 }  // namespace

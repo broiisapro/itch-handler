@@ -21,6 +21,7 @@ class UnzipSource final : public ByteSource {
 
   StreamEnd end() const noexcept override { return end_; }
   std::error_code error() const noexcept override { return input_->error(); }
+  void cancel() noexcept override { input_->cancel(); }
 
  private:
   enum class Mode { kUndecided, kPlain, kInsidePart, kBetweenParts };
