@@ -70,6 +70,7 @@ The output folder holds the best bid and ask after every change, the trades, the
 - `itch replay` can also write only some stocks (`--symbols AAPL,MSFT`) or part of the day (`--from 09:30 --until 10:00`). `--threads 2` unzips on a second thread, and `--inflate zlib-ng` uses another library for it. The files that come out are the same.
 - `itch stats <file>` counts the messages by type.
 - `itch dump <file>` prints every message with its fields, one a line. `--types A,E` prints only those types.
+- `itch listen --mold udp://127.0.0.1:26400 --out <folder>` does what `replay` does with a stream from the network. `moldpub <file>` sends one, and [docs/network.md](docs/network.md) shows both together.
 - `itch bench --input <file>` measures how many messages a second this machine handles.
 
 Each command explains its options with `--help`.
@@ -88,7 +89,7 @@ uv run --project py itchtools to-parquet ./data/sample ./data/sample-parquet
 
 ## Limits
 
-- It reads files. It doesn't connect to a live feed.
+- It reads files, and network streams from its own sender. It can't join Nasdaq's live feed.
 - The feed only shows displayed orders, so the books don't have hidden ones.
 - A crossed book counts as normal while an auction's trades are still being printed, for at most 10 ms. The specification gives no limit, so that number is a choice.
 - It is tested with clang on Apple Silicon and on x86-64 Linux. GCC isn't supported.

@@ -2,7 +2,7 @@
 
 itch-handler reads one of Nasdaq's TotalView-ITCH 5.0 files, decodes every message, rebuilds the order book of every stock and writes what happened to small binary files. Python tools turn those files into Parquet.
 
-Three programs come out of the build. `itch` has the commands `replay`, `stats`, `dump` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random. `moldpub` sends a file as network packets, to try the network part without a network.
+Three programs come out of the build. `itch` has the commands `replay`, `listen`, `stats`, `dump` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random. `moldpub` sends a file as network packets, to try the network part without a network.
 
 This page is the overview. Each part has its own:
 
@@ -17,8 +17,9 @@ This page is the overview. Each part has its own:
 ```mermaid
 flowchart LR
     file["gzip file<br>or stdin"] --> reader
+    network["UDP packets"] --> listener
     subgraph cpp["C++ program"]
-        reader["Reader<br>unzips in blocks,<br>cuts out messages"] --> decoder["Decoder<br>bytes to structs"]
+        listener["Listener<br>fills gaps"] --> reader["Reader<br>unzips in blocks,<br>cuts out messages"] --> decoder["Decoder<br>bytes to structs"]
         decoder -- "Handler calls" --> books["Books and checks<br>one book per stock"]
         books --> writer["Record writer"]
     end
@@ -26,6 +27,8 @@ flowchart LR
     records --> python["itchtools<br>(Python)"]
     python --> parquet["Parquet"]
 ```
+
+A stream from the network goes through the listener first, which gives out the same bytes that a file holds. The rest works the same for both.
 
 1. **Reader.** Unzips the file in blocks and cuts it into messages. Each message has a 2-byte length in front of it, and can start in one block and end in the next. A file that was cut off, such as a partial download, ends cleanly at its last whole message.
 2. **Decoder.** Looks at the first byte of a message, its type, and fills the matching struct from `include/itch/messages.hpp`. Types that aren't in the specification and messages with the wrong length are reported and skipped.
