@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <functional>
+#include <utility>
 #include <vector>
 
 #include "allocations.hpp"
@@ -33,13 +35,13 @@ constexpr std::uint16_t kStock = 1;
 constexpr std::uint16_t kOtherStock = 2;
 
 // Sends messages one after the other. Each gets the next sequence number, and a time that is 1000
-// times that number.
+// times that number, plus `delay`.
 class Book : public testing::Test {
  protected:
   template <class Message>
   void send(Message message) {
     ++sequence;
-    message.timestamp = sequence * 1000;
+    message.timestamp = sequence * 1000 + delay;
     books.on(message, MessageContext{sequence});
   }
 
@@ -112,6 +114,7 @@ class Book : public testing::Test {
   Recorder seen;
   BookBuilder<Recorder> books{seen};
   std::uint64_t sequence = 0;
+  std::uint64_t delay = 0;
 };
 
 // Quotes and messages that make sense
@@ -497,19 +500,24 @@ TEST_F(Book, CrossedBookIsReportedAgainWhenTheMarketOpens) {
   EXPECT_EQ(seen.violations[2].explained, 0U);
 }
 
-// A cross is printed as one Q, and then a C with printable N for each order it filled. Until the
-// last of them, the book still holds orders that have already traded.
+// A cross is printed as one Q and a C with printable N for each order it filled, and other messages
+// can come in between. Until the last C the book still holds orders that have already traded.
 class ReopeningBook : public Book {
  protected:
-  // A halted stock with three bids at or above its best ask, up to its Q and the H that resumes it.
+  // A halted stock with an ask at 100 and three bids above it, up to its Q and the H that resumes
+  // it.
   void SetUp() override {
     start_continuous_trading();
+    halt_and_cross();
+  }
+  void halt_and_cross() {
     trading_state('H');
     add(1, 'S', 100, 10);
     add(2, 'B', 105, 10);
     add(3, 'B', 104, 10);
     add(4, 'B', 103, 10);
     cross();
+    cross_time = sequence * 1000 + delay;
     trading_state('T');
     ASSERT_EQ(seen.violations.size(), 1U) << "the one from the halt";
     ASSERT_EQ(seen.violations[0].explained, 1U);
@@ -521,6 +529,11 @@ class ReopeningBook : public Book {
                           .match_number = 5,
                           .cross_type = 'H'});
   }
+  // Gives the next message this time after the Q, in nanoseconds.
+  void wait_until(std::uint64_t after_cross) {
+    delay = cross_time + after_cross - (sequence + 1) * 1000;
+  }
+  void replace_elsewhere() { replace(3, 9, 50, 10); }
   // The message that was just sent must have caused the second violation.
   void expect_unexplained(std::uint64_t reference) const {
     ASSERT_EQ(seen.violations.size(), 2U);
@@ -530,6 +543,8 @@ class ReopeningBook : public Book {
     EXPECT_EQ(seen.violations[1].order_ref, reference);
     EXPECT_EQ(seen.violations[1].locate, kStock);
   }
+
+  std::uint64_t cross_time = 0;
 };
 
 TEST_F(ReopeningBook, StaysExplainedUntilTheCrossIsPrinted) {
@@ -542,52 +557,96 @@ TEST_F(ReopeningBook, StaysExplainedUntilTheCrossIsPrinted) {
   expect_unexplained(5);
 }
 
-TEST_F(ReopeningBook, AnotherOrderMessageEndsTheExcuse) {
-  execute_at(2, 10, 103, 'N');
-  add(5, 'B', 50, 10);  // far from the best prices, which stay as they are
+TEST_F(ReopeningBook, MessagesThatDoNotCrossTheBookKeepTheExcuse) {
+  add(5, 'B', 50, 10);
+  add(6, 'S', 200, 10);
+  send(itch::AddOrderWithMpid{.stock_locate = kStock,
+                              .order_reference_number = 7,
+                              .buy_sell_indicator = 'S',
+                              .shares = 1,
+                              .price = {200}});
+  replace(6, 8, 190, 10);
+  execute(2, 1);
+  execute_at(2, 1, 103, 'Y');
+  cancel(2, 1);
+  erase(3);
+  EXPECT_EQ(seen.violations.size(), 1U);
+  execute_at(2, 7, 103, 'N');
+  execute_at(4, 10, 103, 'N');
+  EXPECT_EQ(seen.violations.size(), 1U);
+  EXPECT_EQ(best_queue(Side::kBuy)[0].price, Price4{50});
+}
+
+TEST_F(ReopeningBook, NewOrderAtTheBestPriceOfTheOtherSideKeepsTheExcuse) {
+  add(5, 'B', 100, 10);
+  add(6, 'S', 105, 10);
+  EXPECT_EQ(seen.violations.size(), 1U);
+}
+
+TEST_F(ReopeningBook, NewBidAboveTheBestAskEndsTheExcuse) {
+  add(5, 'B', 101, 10);  // not a new best bid
   expect_unexplained(5);
-  execute_at(3, 10, 103, 'N');  // still crossed, and already reported
+  execute_at(2, 10, 103, 'N');  // still crossed, and already reported
   EXPECT_EQ(seen.violations.size(), 2U);
 }
 
-TEST_F(ReopeningBook, EveryKindOfOrderMessageEndsTheExcuse) {
-  const std::uint64_t resting = 1;
-  const auto after = [&](auto&& message, std::uint64_t reference) {
-    seen = {};
-    // Uncross the book, and set the same scene again with new orders.
-    for (const Side side : {Side::kBuy, Side::kSell}) {
-      while (!best_queue(side).empty()) {
-        erase(best_queue(side)[0].reference);
-      }
-    }
-    seen = {};
-    trading_state('H');
-    add(resting, 'S', 100, 10);
-    add(2, 'B', 105, 10);
-    cross();
-    trading_state('T');
-    message();
-    expect_unexplained(reference);
-  };
-  after([&] { add(9, 'S', 200, 1); }, 9);
-  after(
-      [&] {
-        send(itch::AddOrderWithMpid{.stock_locate = kStock,
-                                    .order_reference_number = 9,
-                                    .buy_sell_indicator = 'S',
-                                    .shares = 1,
-                                    .price = {200}});
-      },
-      9);
-  after([&] { execute(2, 1); }, 2);
-  after([&] { execute_at(2, 1, 103, 'Y'); }, 2);
-  after([&] { cancel(2, 1); }, 2);
-  after([&] { replace(2, 9, 104, 10); }, 9);
+TEST_F(ReopeningBook, NewAskBelowTheBestBidEndsTheExcuse) {
+  send(itch::AddOrderWithMpid{.stock_locate = kStock,
+                              .order_reference_number = 5,
+                              .buy_sell_indicator = 'S',
+                              .shares = 10,
+                              .price = {104}});
+  expect_unexplained(5);
 }
 
-TEST_F(ReopeningBook, ADeleteEndsTheExcuseToo) {
-  erase(3);
-  expect_unexplained(3);
+TEST_F(ReopeningBook, ReplaceThatCrossesEndsTheExcuse) {
+  replace(3, 9, 101, 10);
+  expect_unexplained(9);
+}
+
+// The order that is there already crosses the book, but this message didn't add it.
+TEST_F(ReopeningBook, RefusedOrderKeepsTheExcuse) {
+  add(2, 'B', 110, 10);
+  add(5, 'B', 110, 0);
+  ASSERT_EQ(seen.violations.size(), 2U);
+  EXPECT_EQ(seen.violations[1].kind, ViolationKind::kDuplicateOrder);
+}
+
+TEST_F(ReopeningBook, ExcuseLastsTenMillisecondsForEveryOrderMessage) {
+  const std::vector<std::pair<std::uint64_t, std::function<void()>>> messages = {
+      {9, [&] { add(9, 'S', 200, 1); }},
+      {9,
+       [&] {
+         send(itch::AddOrderWithMpid{.stock_locate = kStock,
+                                     .order_reference_number = 9,
+                                     .buy_sell_indicator = 'S',
+                                     .shares = 1,
+                                     .price = {200}});
+       }},
+      {2, [&] { execute(2, 1); }},
+      {2, [&] { execute_at(2, 10, 103, 'N'); }},
+      {2, [&] { cancel(2, 1); }},
+      {3, [&] { erase(3); }},
+      {9, [&] { replace_elsewhere(); }}};
+  for (const auto& [reference, message] : messages) {
+    for (const std::uint64_t late : {0U, 1U}) {
+      // The same scene again, with an empty book.
+      for (const Side side : {Side::kBuy, Side::kSell}) {
+        while (!best_queue(side).empty()) {
+          erase(best_queue(side)[0].reference);
+        }
+      }
+      seen = {};
+      halt_and_cross();
+      wait_until(10'000'000 + late);
+      message();
+      if (late == 0) {
+        EXPECT_EQ(seen.violations.size(), 1U) << "exactly 10 ms, message about " << reference;
+      } else {
+        expect_unexplained(reference);
+      }
+    }
+  }
 }
 
 TEST_F(ReopeningBook, AMessageForAnotherStockChangesNothing) {
@@ -634,7 +693,7 @@ TEST_F(Book, ACrossDoesNotExcuseABookThatWasAlreadyUnexplained) {
   add(3, 'B', 101, 10);
   send(itch::CrossTrade{.stock_locate = kStock, .shares = 1, .cross_type = 'H'});
   execute_at(2, 10, 101, 'N');  // a new best bid, still crossed
-  add(4, 'B', 50, 10);
+  add(4, 'B', 102, 10);         // would end an excuse, if there were one
   ASSERT_EQ(seen.violations.size(), 1U) << "once is enough";
   EXPECT_EQ(seen.violations[0].explained, 0U);
 }

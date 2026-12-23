@@ -38,13 +38,21 @@ namespace itch::book {
 //
 // A crossed book is explained outside continuous trading, and while its stock isn't trading. A
 // stock without a trading action message counts as halted, as the specification says. It is
-// also explained while a cross is being printed: the feed can send the Q first, and then a C with
-// printable N for each order that the cross filled. So when a Q comes for a book whose crossing is
-// explained, it stays explained until it is uncrossed, or until any other order message for that
-// stock. Nothing explains the other kinds.
+// also explained while a cross is being printed. The feed sends one Q for a cross and a C with
+// printable N for each order it filled, some of them after the Q and with other messages in
+// between. So when a Q comes for a book whose crossing is explained, it stays explained until it is
+// uncrossed, except
+//   after a new order that itself crosses the book, or
+//   after any order message for that stock that is more than kCrossPrinting later than the Q.
+// Nothing explains the other kinds.
 template <Sink S>
 class BookBuilder : public NullHandler {
  public:
+  // How long after its Q a cross may still be printed. The specification sets no limit, so this is
+  // a choice: several times what real files take in market hours, and short enough to notice soon
+  // when a message is lost.
+  static constexpr TimestampNs kCrossPrinting = 10'000'000;
+
   // The sink must live longer than this object.
   explicit BookBuilder(S& sink) : sink_(sink), stocks_(kStocks) {}
 
@@ -70,12 +78,14 @@ class BookBuilder : public NullHandler {
   }
 
   void on(const AddOrder& message, const MessageContext& context) {
-    add(message, context);
-    end_cross(message, context, message.order_reference_number);
+    const bool added = add(message, context);
+    check_cross(message.stock_locate, message.timestamp, context, message.order_reference_number,
+                added);
   }
   void on(const AddOrderWithMpid& message, const MessageContext& context) {
-    add(message, context);
-    end_cross(message, context, message.order_reference_number);
+    const bool added = add(message, context);
+    check_cross(message.stock_locate, message.timestamp, context, message.order_reference_number,
+                added);
   }
 
   void on(const OrderExecuted& message, const MessageContext& context) {
@@ -85,7 +95,7 @@ class BookBuilder : public NullHandler {
       report_execution(message, context, order, order.price, true);
       take_off(message, context, slot, message.executed_shares);
     }
-    end_cross(message, context, message.order_reference_number);
+    check_cross(message.stock_locate, message.timestamp, context, message.order_reference_number);
   }
 
   void on(const OrderExecutedWithPrice& message, const MessageContext& context) {
@@ -95,9 +105,7 @@ class BookBuilder : public NullHandler {
                        message.printable == 'Y');
       take_off(message, context, slot, message.executed_shares);
     }
-    if (message.printable != 'N') {
-      end_cross(message, context, message.order_reference_number);
-    }
+    check_cross(message.stock_locate, message.timestamp, context, message.order_reference_number);
   }
 
   void on(const OrderCancel& message, const MessageContext& context) {
@@ -105,7 +113,7 @@ class BookBuilder : public NullHandler {
     if (slot != OrderBooks::kNoSlot) {
       take_off(message, context, slot, message.cancelled_shares);
     }
-    end_cross(message, context, message.order_reference_number);
+    check_cross(message.stock_locate, message.timestamp, context, message.order_reference_number);
   }
 
   void on(const OrderDelete& message, const MessageContext& context) {
@@ -115,12 +123,34 @@ class BookBuilder : public NullHandler {
       remove(slot);
       book_changed(locate, message.timestamp, context, message.order_reference_number);
     }
-    end_cross(message, context, message.order_reference_number);
+    check_cross(message.stock_locate, message.timestamp, context, message.order_reference_number);
   }
 
   void on(const OrderReplace& message, const MessageContext& context) {
-    replace(message, context);
-    end_cross(message, context, message.new_order_reference_number);
+    const OrderBooks::Slot slot = find(message, message.original_order_reference_number, context);
+    if (slot == OrderBooks::kNoSlot) {
+      check_cross(message.stock_locate, message.timestamp, context,
+                  message.new_order_reference_number);
+      return;
+    }
+    Order order = books_.order(slot);
+    // Looked up while the original is still there, so using its number again is noticed too.
+    if (books_.find(message.new_order_reference_number) != OrderBooks::kNoSlot) {
+      report(ViolationKind::kDuplicateOrder, message.stock_locate, message.timestamp, context,
+             message.new_order_reference_number);
+    }
+    remove(slot);
+    order.reference = message.new_order_reference_number;
+    order.price = message.price;
+    order.shares = message.shares;
+    const bool added = order.shares != 0 && books_.add(order);
+    if (added) {
+      ++counts_.orders_added;
+    } else if (order.shares == 0) {
+      ++counts_.orders_refused;
+    }
+    book_changed(order.locate, message.timestamp, context, order.reference);
+    check_cross(order.locate, message.timestamp, context, order.reference, added);
   }
 
   void on(const Trade& message, const MessageContext& context) {
@@ -138,6 +168,7 @@ class BookBuilder : public NullHandler {
   void on(const CrossTrade& message, const MessageContext& context) {
     Stock& stock = stocks_[message.stock_locate];
     stock.cross_printing = stock.prices == Prices::kCrossed && is_explained(stock);
+    stock.cross_time = message.timestamp;
     report_trade({.ts = message.timestamp,
                   .seq = context.sequence,
                   .match = message.match_number,
@@ -183,18 +214,20 @@ class BookBuilder : public NullHandler {
     Price4 bid{};
     Price4 ask{};
     std::uint64_t volume = 0;
+    TimestampNs cross_time = 0;  // of the last Q
     char trading_state = 0;
     Prices prices = Prices::kApart;
     bool crossing_explained = false;
     bool cross_printing = false;  // only while the book is crossed
   };
 
+  // Whether the order is in the book now because of this message.
   template <class Message>
-  void add(const Message& message, const MessageContext& context) {
+  bool add(const Message& message, const MessageContext& context) {
     const bool buys = message.buy_sell_indicator == 'B';
     if (message.shares == 0 || (!buys && message.buy_sell_indicator != 'S')) {
       ++counts_.orders_refused;
-      return;
+      return false;
     }
     if (!books_.add({.reference = message.order_reference_number,
                      .price = message.price,
@@ -203,33 +236,11 @@ class BookBuilder : public NullHandler {
                      .side = buys ? Side::kBuy : Side::kSell})) {
       report(ViolationKind::kDuplicateOrder, message.stock_locate, message.timestamp, context,
              message.order_reference_number);
-      return;
+      return false;
     }
     ++counts_.orders_added;
     book_changed(message.stock_locate, message.timestamp, context, message.order_reference_number);
-  }
-
-  void replace(const OrderReplace& message, const MessageContext& context) {
-    const OrderBooks::Slot slot = find(message, message.original_order_reference_number, context);
-    if (slot == OrderBooks::kNoSlot) {
-      return;
-    }
-    Order order = books_.order(slot);
-    // Looked up while the original is still there, so using its number again is noticed too.
-    if (books_.find(message.new_order_reference_number) != OrderBooks::kNoSlot) {
-      report(ViolationKind::kDuplicateOrder, message.stock_locate, message.timestamp, context,
-             message.new_order_reference_number);
-    }
-    remove(slot);
-    order.reference = message.new_order_reference_number;
-    order.price = message.price;
-    order.shares = message.shares;
-    if (order.shares == 0) {
-      ++counts_.orders_refused;
-    } else if (books_.add(order)) {
-      ++counts_.orders_added;
-    }
-    book_changed(order.locate, message.timestamp, context, order.reference);
+    return true;
   }
 
   // The order that a message is about. Reports it when there is none, or when it's an order of
@@ -323,14 +334,23 @@ class BookBuilder : public NullHandler {
            stock.cross_printing;
   }
 
-  // Comes after every order message, except those that print a cross.
-  template <class Message>
-  void end_cross(const Message& message, const MessageContext& context, std::uint64_t reference) {
-    Stock& stock = stocks_[message.stock_locate];
-    if (stock.cross_printing) {
-      stock.cross_printing = false;
-      check_prices(message.stock_locate, message.timestamp, context, reference);
+  // Comes after every order message. While a cross is being printed, it decides whether that still
+  // explains the crossed book. `added` says that the message put the order in the book.
+  void check_cross(std::uint16_t locate, TimestampNs time, const MessageContext& context,
+                   std::uint64_t reference, bool added = false) {
+    Stock& stock = stocks_[locate];
+    if (!stock.cross_printing) {
+      return;
     }
+    const bool too_late = time > stock.cross_time + kCrossPrinting;
+    if (too_late || (added && crosses(books_.order(books_.find(reference)), stock))) {
+      stock.cross_printing = false;
+      check_prices(locate, time, context, reference);
+    }
+  }
+
+  static bool crosses(const Order& order, const Stock& stock) {
+    return order.side == Side::kBuy ? order.price > stock.ask : order.price < stock.bid;
   }
 
   // Needed after a change of the best bid or ask, and of anything that explains a crossed book.
