@@ -10,6 +10,7 @@
 #include "itch/feed/replay.hpp"
 #include "itch/output/writer.hpp"
 #include "itch_cli/bench.hpp"
+#include "itch_cli/dump.hpp"
 #include "itch_cli/exit_codes.hpp"
 #include "itch_cli/options.hpp"
 #include "itch_cli/replay.hpp"
@@ -89,6 +90,8 @@ int run(int argc, const char* const* argv, std::ostream& out, std::ostream& err)
   const CLI::App* bench = add_bench_command(app, bench_options);
   std::string stats_input;
   const CLI::App* stats = add_stats_command(app, stats_input);
+  DumpOptions dump_options;
+  const CLI::App* dump = add_dump_command(app, dump_options);
   try {
     app.parse(argc, argv);
   } catch (const CLI::ParseError& error) {
@@ -100,6 +103,9 @@ int run(int argc, const char* const* argv, std::ostream& out, std::ostream& err)
   }
   if (stats->parsed()) {
     return run_stats(stats_input, out, err);
+  }
+  if (dump->parsed()) {
+    return run_dump(dump_options, out, err);
   }
   return run_replay<Books>(options, out, err);
 }

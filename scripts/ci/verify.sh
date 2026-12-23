@@ -7,7 +7,7 @@
 #
 # Stops at the first thing that fails and says what it was. Needs git, CMake, Ninja, a C++ compiler
 # and uv. Changes that aren't committed are not part of the clone.
-# The clone stays in the temporary folder: 2.6 GB with the download, 0.5 GB without. Delete it when
+# The clone stays in the temporary folder: 2.9 GB with the download, 0.8 GB without. Delete it when
 # you are done with it.
 set -euo pipefail
 
@@ -72,6 +72,9 @@ check "tests, release" "100% tests passed" ctest --preset release
 check "configure, sanitizers" "" cmake --preset asan
 check "build, sanitizers" "" cmake --build --preset asan
 check "tests, sanitizers" "100% tests passed" ctest --preset asan
+check "configure, thread sanitizer" "" cmake --preset tsan
+check "build, thread sanitizer" "" cmake --build --preset tsan
+check "tests, thread sanitizer" "100% tests passed" ctest --preset tsan
 check "install the Python packages" "" in_py uv sync --frozen
 check "tests, Python" "passed" in_py uv run pytest -q
 

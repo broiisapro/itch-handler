@@ -29,6 +29,13 @@ cmake --preset asan && cmake --build --preset asan
 ctest --preset asan
 ```
 
+And with ThreadSanitizer, which finds two threads using the same data without agreeing on an order:
+
+```bash
+cmake --preset tsan && cmake --build --preset tsan
+ctest --preset tsan
+```
+
 `scripts/ci/verify.sh` runs everything in one go on a new clone, with a replay of the first 512 MB of a real day.
 
 ## Scenarios
@@ -84,7 +91,7 @@ A cross is *inside* when its price is within the best bid and ask from before it
 
 ## In CI
 
-Every pull request must pass a release build with all tests on macOS, the sanitizers on Linux, fuzzing, the formatting check and the Python checks.
+Every pull request must pass a release build with all tests on macOS, the three sanitizers on Linux, fuzzing, the formatting check and the Python checks.
 
 ## Known limits
 

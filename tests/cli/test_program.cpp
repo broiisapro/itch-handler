@@ -1,6 +1,7 @@
 // The program with the real books, on a few messages whose outcome is worked out by hand.
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <cstddef>
 #include <cstring>
@@ -34,7 +35,8 @@ std::vector<Record> records(const fs::path& file) {
 }
 
 TEST(Program, RebuildsABookAndWritesWhatHappened) {
-  const fs::path dir = fs::path(::testing::TempDir()) / "itch-program";
+  const fs::path dir =
+      fs::path(::testing::TempDir()) / ("itch-program-" + std::to_string(::getpid()));
   fs::remove_all(dir);
   fs::create_directories(dir);
   const std::string input = (dir / "few.gz").string();
