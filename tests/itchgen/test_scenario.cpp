@@ -11,6 +11,7 @@
 #include "itch/messages.hpp"
 #include "itchgen/encode.hpp"
 #include "itchgen/scenario.hpp"
+#include "temporary.hpp"
 
 // The expected streams are built from structs filled in by hand. test_encode.cpp checks what
 // those turn into byte by byte.
@@ -328,8 +329,7 @@ TEST(Scenario, PointsAtTheLineOfTheValue) {
 }
 
 TEST(Scenario, ReadsAFileAndNamesItInErrors) {
-  const std::filesystem::path path =
-      std::filesystem::path(testing::TempDir()) / "itchgen_scenario_test.yaml";
+  const std::filesystem::path path = temporary("itchgen_scenario_test", ".yaml");
   std::ofstream(path) << "messages:\n  - {type: S, event: O}\n";
   itch::SystemEvent event;
   event.event_code = 'O';
@@ -340,7 +340,7 @@ TEST(Scenario, ReadsAFileAndNamesItInErrors) {
     itchgen::read_scenario(path);
     FAIL();
   } catch (const ScenarioError& error) {
-    EXPECT_NE(std::string(error.what()).find("itchgen_scenario_test.yaml:2: "), std::string::npos)
+    EXPECT_NE(std::string(error.what()).find(path.filename().string() + ":2: "), std::string::npos)
         << error.what();
   }
   std::filesystem::remove(path);
