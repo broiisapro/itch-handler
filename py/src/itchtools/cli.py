@@ -34,6 +34,15 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("actual", metavar="parquet", type=Path, help="what to-parquet wrote")
     compare.add_argument("expected", type=Path, help="a folder of expected CSV files")
     compare.set_defaults(run=run_compare)
+
+    crosses = commands.add_parser(
+        "crosses",
+        help="check every opening and closing cross against the quotes",
+        description="Writes one line per cross as CSV and prints a count of the verdicts.",
+    )
+    crosses.add_argument("source", metavar="parquet", type=Path, help="what to-parquet wrote")
+    crosses.add_argument("target", metavar="out.csv", type=Path, help="the table to write")
+    crosses.set_defaults(run=run_crosses)
     return parser
 
 
@@ -43,6 +52,13 @@ def run_compare(args: argparse.Namespace) -> int:
     found = compare(args.actual, args.expected)
     print("\n".join(found) if found else "identical")
     return 1 if found else 0
+
+
+def run_crosses(args: argparse.Namespace) -> int:
+    from itchtools import crosses
+
+    print("\n".join(crosses.check(args.source, args.target)))
+    return 0
 
 
 def run_to_parquet(args: argparse.Namespace) -> int:
