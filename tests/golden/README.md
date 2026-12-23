@@ -31,3 +31,9 @@ The columns mean what the columns of the same name in `py/README.md` mean, for `
 
 The tests in this folder check these files against a very simple book of their own. They use
 neither the reader, the decoder nor the books of the library.
+
+## The made-up day
+
+`itchgen --day --seed <n>` writes a whole day of 50 stocks. It has no folder of expected files:
+`test_day.cpp` replays it with the `itch` program and compares the counts in `summary.json` with
+what the generator says it wrote.

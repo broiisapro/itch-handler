@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "alpha.hpp"
 #include "itch/messages.hpp"
 
 namespace itchgen {
@@ -25,14 +26,6 @@ struct Resting {
   char side;
   std::uint32_t shares;
 };
-
-template <std::size_t N>
-itch::Alpha<N> alpha(std::string_view text) {
-  itch::Alpha<N> out;
-  out.raw.fill(' ');
-  text.copy(out.raw.data(), N);
-  return out;
-}
 
 class Day {
  public:
