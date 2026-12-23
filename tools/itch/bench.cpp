@@ -28,6 +28,7 @@
 #include "itch/handler.hpp"
 #include "itch_cli/bench.hpp"
 #include "itch_cli/exit_codes.hpp"
+#include "itch_cli/options.hpp"
 #include "itch_cli/report.hpp"
 
 namespace itch::cli {
@@ -65,8 +66,9 @@ struct Unzipped {
 
 // Reads up to `limit` messages, handing each to `use`.
 template <class Use>
-feed::StreamReport read(const std::string& input, std::optional<std::uint64_t> limit, Use use) {
-  feed::Reader reader(input);
+feed::StreamReport read(const std::string& input, std::optional<std::uint64_t> limit, Use use,
+                        const feed::ReaderOptions& how = {}) {
+  feed::Reader reader(input, how);
   std::uint64_t taken = 0;
   while (!limit || taken < *limit) {
     const auto body = reader.next();
@@ -111,6 +113,7 @@ std::uint64_t decode_all(const Unzipped& stream, H& handler) {
 
 struct Measurement {
   BenchMode mode{};
+  feed::ReaderOptions reader{};  // used by e2e only
   std::uint64_t messages = 0;
   std::vector<double> seconds;
 };
@@ -123,11 +126,11 @@ double timed(Work work) {
 }
 
 // One run. Books are made before the clock starts and freed after it stops.
-double run_once(BenchMode mode, const BenchOptions& options, const Unzipped& stream,
-                std::uint64_t& messages) {
+double run_once(Measurement& m, const BenchOptions& options, const Unzipped& stream) {
+  std::uint64_t& messages = m.messages;
   KeepRecords sink;
   const auto books = std::make_unique<Books>(sink);
-  switch (mode) {
+  switch (m.mode) {
     case BenchMode::kDecode: {
       KeepMessages handler;
       return timed([&] { messages = decode_all(stream, handler); });
@@ -136,11 +139,13 @@ double run_once(BenchMode mode, const BenchOptions& options, const Unzipped& str
       return timed([&] { messages = decode_all(stream, *books); });
     case BenchMode::kEndToEnd:
       return timed([&] {
-        read(options.input, options.max_messages,
-             [&](std::span<const std::byte> body, std::uint64_t sequence) {
-               feed::decode(body, MessageContext{sequence}, *books);
-               messages = sequence;
-             });
+        read(
+            options.input, options.max_messages,
+            [&](std::span<const std::byte> body, std::uint64_t sequence) {
+              feed::decode(body, MessageContext{sequence}, *books);
+              messages = sequence;
+            },
+            m.reader);
       });
   }
   return 0;
@@ -187,20 +192,27 @@ void print(std::ostream& out, const BenchOptions& options,
       << "commit: " << ITCH_COMMIT << '\n'
       << "input: " << options.input << '\n'
       << "repetitions: " << options.repetitions << "\n\n"
-      << "mode      messages    median M msg/s   min   max   median ns/msg\n";
+      << "mode    threads  inflate     messages    median M msg/s   min   max   median ns/msg\n";
   out << std::fixed;
   for (const Measurement& m : measurements) {
     const auto [fastest, slowest] = std::ranges::minmax(m.seconds);
     const double middle = median(m.seconds);
     const auto messages = static_cast<double>(m.messages);
-    out << std::left << std::setw(6) << name(m.mode) << std::right << std::setw(12) << m.messages
+    const bool reads = m.mode == BenchMode::kEndToEnd;
+    out << std::left << std::setw(6) << name(m.mode) << std::right << std::setw(9)
+        << (reads ? std::to_string(m.reader.threads) : "-") << "  " << std::left << std::setw(7)
+        << (reads ? name_of(m.reader.inflate) : "-") << std::right << std::setw(13) << m.messages
         << std::setprecision(2) << std::setw(18) << messages / middle / 1e6 << std::setw(8)
         << messages / slowest / 1e6 << std::setw(8) << messages / fastest / 1e6 << std::setw(16)
         << middle * 1e9 / messages << '\n';
   }
   out << "\nruns (seconds):\n" << std::setprecision(6);
   for (const Measurement& m : measurements) {
-    out << name(m.mode) << ':';
+    out << name(m.mode);
+    if (m.mode == BenchMode::kEndToEnd) {
+      out << " threads=" << m.reader.threads << " inflate=" << name_of(m.reader.inflate);
+    }
+    out << ':';
     for (const double seconds : m.seconds) {
       out << ' ' << seconds;
     }
@@ -217,21 +229,59 @@ std::optional<BenchMode> mode_named(std::string_view text) {
   return std::nullopt;
 }
 
-std::vector<BenchMode> modes_in(const std::string& list) {
-  std::vector<BenchMode> modes;
+// The values of a comma-separated list, each read by `named`.
+template <class Value, class Named>
+std::vector<Value> list_in(const std::string& option, const std::string& list, Named named,
+                           const std::string& wanted) {
+  std::vector<Value> values;
   for (std::size_t start = 0;;) {
     const std::size_t comma = list.find(',', start);
     const std::string word = list.substr(start, comma - start);
-    const std::optional<BenchMode> mode = mode_named(word);
-    if (!mode) {
-      throw CLI::ValidationError("--mode", "not decode, book or e2e: '" + word + "'");
+    const std::optional<Value> value = named(word);
+    if (!value) {
+      throw CLI::ValidationError(option, "not " + wanted + ": '" + word + "'");
     }
-    modes.push_back(*mode);
+    values.push_back(*value);
     if (comma == std::string::npos) {
-      return modes;
+      return values;
     }
     start = comma + 1;
   }
+}
+
+std::optional<std::uint32_t> threads_named(std::string_view text) {
+  if (text == "1") {
+    return 1;
+  }
+  if (text == "2") {
+    return 2;
+  }
+  return std::nullopt;
+}
+
+// Every mode asked for, run as often as asked. The kinds of e2e take turns, so that a busy
+// moment doesn't fall on one of them alone.
+std::vector<Measurement> measure(const BenchOptions& options, const Unzipped& stream) {
+  std::vector<Measurement> measurements;
+  for (const BenchMode mode : options.modes) {
+    const std::size_t first = measurements.size();
+    if (mode == BenchMode::kEndToEnd) {
+      for (const std::uint32_t threads : options.threads) {
+        for (const feed::Inflate inflate : options.inflate) {
+          measurements.push_back(
+              {.mode = mode, .reader = {.threads = threads, .inflate = inflate}, .seconds = {}});
+        }
+      }
+    } else {
+      measurements.push_back({.mode = mode, .seconds = {}});
+    }
+    for (std::uint32_t i = 0; i < options.repetitions; ++i) {
+      for (std::size_t at = first; at < measurements.size(); ++at) {
+        measurements[at].seconds.push_back(run_once(measurements[at], options, stream));
+      }
+    }
+  }
+  return measurements;
 }
 
 int cannot_open(const std::string& input, const std::system_error& error, std::ostream& err) {
@@ -275,13 +325,33 @@ CLI::App* add_bench_command(CLI::App& app, BenchOptions& options) {
       });
   bench
       ->add_option_function<std::string>(
-          "--mode", [&options](const std::string& list) { options.modes = modes_in(list); },
+          "--mode",
+          [&options](const std::string& list) {
+            options.modes = list_in<BenchMode>("--mode", list, mode_named, "decode, book or e2e");
+          },
           "What to measure, from decode, book and e2e (all three)")
       ->type_name("A,B");
   bench->add_option("--repetitions", options.repetitions, "Runs of each mode (5)")
       ->check(CLI::Range(1, 1000));
   bench->add_option("--max-messages", options.max_messages, "Only use this many messages")
       ->check(CLI::PositiveNumber);
+  bench
+      ->add_option_function<std::string>(
+          "--threads",
+          [&options](const std::string& list) {
+            options.threads = list_in<std::uint32_t>("--threads", list, threads_named, "1 or 2");
+          },
+          "Thread counts to measure e2e with, from 1 and 2 (1)")
+      ->type_name("1,2");
+  bench
+      ->add_option_function<std::string>(
+          "--inflate",
+          [&options](const std::string& list) {
+            options.inflate =
+                list_in<feed::Inflate>("--inflate", list, inflate_named, "zlib or zlib-ng");
+          },
+          "Libraries to measure e2e with, from zlib and zlib-ng (zlib)")
+      ->type_name("A,B");
   return bench;
 }
 
@@ -308,13 +378,7 @@ int run_bench(const BenchOptions& options, std::ostream& out, std::ostream& err)
         options.modes, [](BenchMode mode) { return mode != BenchMode::kEndToEnd; });
     const Unzipped stream = from_memory ? unzip(options.input, options.max_messages) : Unzipped{};
 
-    std::vector<Measurement> measurements;
-    for (const BenchMode mode : options.modes) {
-      Measurement& m = measurements.emplace_back(Measurement{.mode = mode, .seconds = {}});
-      for (std::uint32_t i = 0; i < options.repetitions; ++i) {
-        m.seconds.push_back(run_once(mode, options, stream, m.messages));
-      }
-    }
+    const std::vector<Measurement> measurements = measure(options, stream);
     if (report.end == feed::StreamEnd::kTruncated) {
       out << "truncated stream: stopped cleanly\n";
     }

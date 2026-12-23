@@ -60,6 +60,19 @@ void add_time(CLI::App& app, const std::string& name, std::optional<TimestampNs>
 
 }  // namespace
 
+std::optional<feed::Inflate> inflate_named(std::string_view name) {
+  for (const feed::Inflate inflate : {feed::Inflate::kZlib, feed::Inflate::kZlibNg}) {
+    if (name == name_of(inflate)) {
+      return inflate;
+    }
+  }
+  return std::nullopt;
+}
+
+std::string_view name_of(feed::Inflate inflate) {
+  return inflate == feed::Inflate::kZlibNg ? "zlib-ng" : "zlib";
+}
+
 CLI::App* add_replay_command(CLI::App& app, ReplayOptions& options) {
   CLI::App* replay = app.add_subcommand(
       "replay", "Read a stream, rebuild the books and write quotes, trades and a summary");
@@ -91,6 +104,21 @@ CLI::App* add_replay_command(CLI::App& app, ReplayOptions& options) {
           "Stop after this many messages")
       ->type_name("N");
   replay->add_flag("--summary", options.summary, "Print the counts at the end");
+  replay->add_option("--threads", options.reader.threads, "2 unzips on a second thread (1)")
+      ->check(CLI::Range(1, 2))
+      ->type_name("N");
+  replay
+      ->add_option_function<std::string>(
+          "--inflate",
+          [&options](const std::string& text) {
+            const std::optional<feed::Inflate> inflate = inflate_named(text);
+            if (!inflate) {
+              throw CLI::ValidationError("--inflate", "not zlib or zlib-ng: " + text);
+            }
+            options.reader.inflate = *inflate;
+          },
+          "The library that unzips (zlib)")
+      ->type_name("NAME");
 
   replay->callback([&options] {
     if (options.from && options.until && *options.from >= *options.until) {

@@ -100,12 +100,35 @@ TEST_F(Bench, PrintsATableForEveryModeAsked) {
     EXPECT_TRUE(has_line(result.out, label)) << label << '\n' << result.out;
   }
   const std::string number = R"( +[0-9]+\.[0-9]+)";
-  for (const std::string mode : {"decode", "book", "e2e"}) {
-    EXPECT_TRUE(has_line(result.out, mode + " +" + kMessages + number + number + number + number))
-        << result.out;
-    // every run is listed, for whoever wants the raw figures
-    EXPECT_TRUE(has_line(result.out, mode + ":" + number + number + number)) << result.out;
+  const std::string figures = std::string(" +") + kMessages + number + number + number + number;
+  // Only e2e reads the file, so only it has threads and a library.
+  EXPECT_TRUE(has_line(result.out, "decode +- +-" + figures)) << result.out;
+  EXPECT_TRUE(has_line(result.out, "book +- +-" + figures)) << result.out;
+  EXPECT_TRUE(has_line(result.out, "e2e +1 +zlib" + figures)) << result.out;
+  // every run is listed, for whoever wants the raw figures
+  for (const std::string label : {"decode", "book", "e2e threads=1 inflate=zlib"}) {
+    EXPECT_TRUE(has_line(result.out, label + ":" + number + number + number)) << result.out;
   }
+}
+
+TEST_F(Bench, EveryCombinationOfThreadsAndLibraryHasItsOwnRow) {
+  const Result result =
+      itch_command({"bench", "--input", day_, "--mode", "decode,e2e", "--repetitions", "2",
+                    "--threads", "1,2", "--inflate", "zlib,zlib-ng"});
+  ASSERT_EQ(result.code, 0) << result.err;
+  const std::string number = R"( +[0-9]+\.[0-9]+)";
+  for (const std::string threads : {"1", "2"}) {
+    for (const std::string inflate : {"zlib", "zlib-ng"}) {
+      EXPECT_TRUE(has_line(result.out, "e2e +" + threads + " +" + inflate + " +" + kMessages +
+                                           number + number + number + number))
+          << result.out;
+      EXPECT_TRUE(has_line(
+          result.out, "e2e threads=" + threads + " inflate=" + inflate + ":" + number + number))
+          << result.out;
+    }
+  }
+  // Decoding from memory doesn't depend on either, so it is measured once.
+  EXPECT_EQ(result.out.find("decode "), result.out.rfind("decode ")) << result.out;
 }
 
 TEST_F(Bench, CountsAreTheOnesReplayAndStatsGive) {
@@ -127,8 +150,8 @@ TEST_F(Bench, MaxMessagesLimitsEveryMode) {
   const Result result = itch_command({"bench", "--input", day_, "--mode", "e2e,decode",
                                       "--repetitions", "1", "--max-messages", "100"});
   ASSERT_EQ(result.code, 0) << result.err;
-  EXPECT_TRUE(has_line(result.out, "e2e +100 .*")) << result.out;
-  EXPECT_TRUE(has_line(result.out, "decode +100 .*")) << result.out;
+  EXPECT_TRUE(has_line(result.out, "e2e +1 +zlib +100 .*")) << result.out;
+  EXPECT_TRUE(has_line(result.out, "decode +- +- +100 .*")) << result.out;
   EXPECT_FALSE(has_line(result.out, "book +.*")) << result.out;
 }
 
@@ -157,6 +180,10 @@ TEST_F(Bench, WrongUsageExitsWithTwo) {
   EXPECT_EQ(itch_command({"bench", "--input", day_, "--mode", "fast"}).code, 2);
   EXPECT_EQ(itch_command({"bench", "--input", day_, "--mode", "decode,"}).code, 2);
   EXPECT_EQ(itch_command({"bench", "--input", day_, "--repetitions", "0"}).code, 2);
+  EXPECT_EQ(itch_command({"bench", "--input", day_, "--threads", "0"}).code, 2);
+  EXPECT_EQ(itch_command({"bench", "--input", day_, "--threads", "1,3"}).code, 2);
+  EXPECT_EQ(itch_command({"bench", "--input", day_, "--threads", "1,"}).code, 2);
+  EXPECT_EQ(itch_command({"bench", "--input", day_, "--inflate", "zlib,gzip"}).code, 2);
   EXPECT_EQ(itch_command({"stats"}).code, 2);
 }
 

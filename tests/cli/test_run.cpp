@@ -208,6 +208,35 @@ TEST_F(Command, AnUntilBeforeTheFirstMessageIsNotAnEmptyFile) {
   EXPECT_EQ(result.code, 0) << result.err;
 }
 
+// Long enough to be read in several blocks, so that a second thread has something to run ahead on.
+TEST_F(Command, EveryWayOfReadingGivesTheSameFiles) {
+  const std::string big = (dir_ / "big.gz").string();
+  {
+    itchgen::StreamWriter stream(big, itchgen::Compression::kGzip);
+    itch::AddOrder add;
+    add.stock_locate = 1;
+    for (std::uint64_t i = 1; i <= 100'000; ++i) {
+      add.timestamp = 34'200'000'000'000U + i;
+      add.order_reference_number = i * 7919U;
+      stream.write(add);
+    }
+    stream.close();
+  }
+  ASSERT_EQ(itch_command({"replay", big, "--out", out("plain")}).code, 0);
+  for (const char* threads : {"1", "2"}) {
+    for (const char* inflate : {"zlib", "zlib-ng"}) {
+      const Result result =
+          itch_command({"replay", big, "--out", out(), "--threads", threads, "--inflate", inflate});
+      ASSERT_EQ(result.code, 0) << result.err;
+      for (const char* file :
+           {"tob.bin", "trades.bin", "symbols.bin", "violations.bin", "summary.json"}) {
+        EXPECT_EQ(contents(dir_ / "out" / file), contents(dir_ / "plain" / file))
+            << threads << ' ' << inflate << ' ' << file;
+      }
+    }
+  }
+}
+
 TEST_F(Command, NamesThatAreNotInTheStreamAreSaid) {
   const Result result =
       itch_command({"replay", day_, "--out", out(), "--symbols", "NOPE,ABC,abc,NOPE"});
