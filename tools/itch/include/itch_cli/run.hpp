@@ -3,6 +3,7 @@
 #include <CLI/CLI.hpp>
 #include <optional>
 #include <ostream>
+#include <string>
 #include <system_error>
 
 #include "itch/feed/reader.hpp"
@@ -16,8 +17,8 @@
 
 namespace itch::cli {
 
-// Runs one replay. A cut-off input is not a failure; damaged input and output that can't be
-// written are, and then there is no summary.json.
+// Runs one replay. A cut-off input is not a failure. Damaged input, books that don't add up at the
+// end and output that can't be written are, and then there is no summary.json.
 template <template <book::Sink> class Books>
 int run_replay(const ReplayOptions& options, std::ostream& out, std::ostream& err) {
   std::optional<feed::Reader> reader;
@@ -42,6 +43,11 @@ int run_replay(const ReplayOptions& options, std::ostream& out, std::ostream& er
       err << ": " << stream.error.message();
     }
     err << '\n';
+    return kFailed;
+  }
+
+  if (const std::string problem = replay.book_problem(); !problem.empty()) {
+    err << "itch: the books don't add up: " << problem << '\n';
     return kFailed;
   }
 
