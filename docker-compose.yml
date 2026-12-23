@@ -1,7 +1,7 @@
 # Sends a file from ./data as MoldUDP64 packets, to try the network part on one machine:
 #
-#   docker compose up moldpub
-#   MOLDPUB_FILE=day.itch.gz MOLDPUB_OPTIONS="--loss 0.01 --seed 1" docker compose up moldpub
+#   docker compose up --build moldpub
+#   MOLDPUB_FILE=day.itch.gz MOLDPUB_OPTIONS="--loss 0.01 --seed 1" docker compose up --build moldpub
 #
 # It waits until a listener says hello. MOLDPUB_FILE is a file in ./data.
 
