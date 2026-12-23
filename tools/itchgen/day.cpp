@@ -182,10 +182,16 @@ class TradingDay {
   std::uint32_t lots() { return static_cast<std::uint32_t>(1 + below(10)) * 100; }
   char any_side() { return below(2) == 0 ? 'B' : 'S'; }
 
-  void add_any(std::uint16_t locate, bool with_mpid = false) {
-    const char side = any_side();
+  // The two numbers are drawn one after the other: the order in which a compiler evaluates the
+  // arguments of a call differs, and the day mustn't.
+  void add_order(std::uint16_t locate, char side, bool with_mpid = false) {
     const std::uint32_t shares = lots();
-    add(locate, side, shares, price_for(locate, side), with_mpid);
+    const std::uint32_t price = price_for(locate, side);
+    add(locate, side, shares, price, with_mpid);
+  }
+
+  void add_any(std::uint16_t locate, bool with_mpid = false) {
+    add_order(locate, any_side(), with_mpid);
   }
 
   // ---- Random activity ----
@@ -295,6 +301,12 @@ class TradingDay {
     send(message);
   }
 
+  void no_short_sale_restriction(std::uint16_t locate) {
+    auto message = naming<itch::RegShoRestriction>(locate);
+    message.reg_sho_action = '0';
+    send(message);
+  }
+
   // Messages that never touch a book.
   void something_rare(std::uint16_t locate, std::uint64_t which) {
     const std::uint32_t price = stocks_[locate].middle;
@@ -306,12 +318,9 @@ class TradingDay {
         send(message);
         break;
       }
-      case 1: {
-        auto message = naming<itch::RegShoRestriction>(locate);
-        message.reg_sho_action = '0';
-        send(message);
+      case 1:
+        no_short_sale_restriction(locate);
         break;
-      }
       case 2:
         market_maker(locate);
         break;
@@ -412,7 +421,7 @@ class TradingDay {
       send(message);
       ++counts_.stocks;
       trading_state(locate, 'T', "");
-      something_rare(locate, 1);  // no short sale restriction
+      no_short_sale_restriction(locate);
       if (locate <= kBusy) {
         market_maker(locate);
       }
@@ -429,8 +438,8 @@ class TradingDay {
     system_event('S');
     for (std::uint16_t locate = 1; locate <= kBusy; ++locate) {
       time_ += kMillisecond;
-      add(locate, 'B', lots(), price_for(locate, 'B'));
-      add(locate, 'S', lots(), price_for(locate, 'S'));
+      add_order(locate, 'B');
+      add_order(locate, 'S');
     }
     trade_until(8 * kHour, 5 * kSecond, false);
     for (std::uint16_t locate = kBusy + 1; locate <= kBusy + kResting; ++locate) {
@@ -455,7 +464,7 @@ class TradingDay {
         continue;
       }
       if (first_in_line(locate, side) == stocks_[locate].orders.size()) {
-        add(locate, side, lots(), price_for(locate, side));
+        add_order(locate, side);
       }
       const std::uint32_t price = stocks_[locate].orders[first_in_line(locate, side)].price;
       std::uint64_t filled = 0;
