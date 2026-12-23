@@ -26,3 +26,6 @@ if(ITCH_UV)
     set_tests_properties("Crosses.${scenario}" PROPERTIES FIXTURES_REQUIRED python)
   endforeach()
 endif()
+
+# Packets typed by hand, for the network code.
+target_compile_definitions(golden_tests PRIVATE "ITCH_DATA_DIR=\"${PROJECT_SOURCE_DIR}/tests/data\"")
