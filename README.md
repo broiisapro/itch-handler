@@ -6,7 +6,7 @@ The commands below work today. Checks against a whole trading day and speed meas
 
 ## Build
 
-Needs a C++20 compiler (Xcode's command-line tools on macOS, clang on Linux), CMake 3.28 or newer, Ninja and pkg-config.
+Needs a C++20 compiler (Xcode's command-line tools on macOS, clang on Linux), CMake 3.28 or newer, Ninja and pkg-config. On Linux, run `export CC=clang CXX=clang++` first, because the default there is usually GCC, which this project isn't built with.
 
 ```bash
 ./scripts/bootstrap_vcpkg.sh
