@@ -4,6 +4,13 @@ itch-handler reads one of Nasdaq's TotalView-ITCH 5.0 files, decodes every messa
 
 Two programs come out of the build. `itch` has the commands `replay`, `stats` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random.
 
+This page is the overview. Each part has its own:
+
+- [Reader and decoder](feed.md)
+- [Order books and checks](book.md)
+- [Output files](output.md)
+- [Testing](testing.md)
+
 ## How data moves
 
 ```mermaid
