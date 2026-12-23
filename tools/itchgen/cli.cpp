@@ -9,6 +9,7 @@
 #include <string>
 #include <system_error>
 
+#include "itchgen/day.hpp"
 #include "itchgen/random.hpp"
 #include "itchgen/scenario.hpp"
 #include "itchgen/writer.hpp"
@@ -30,6 +31,31 @@ void cut_off(const std::filesystem::path& path, std::uint64_t bytes) {
   std::filesystem::resize_file(path, size - bytes);
 }
 
+void create_folder_of(const std::filesystem::path& file) {
+  const std::filesystem::path folder = file.parent_path();
+  if (folder.empty()) {
+    return;
+  }
+  std::error_code error;
+  std::filesystem::create_directories(folder, error);
+  if (error) {
+    throw std::runtime_error("can't create the folder " + folder.string() + ": " + error.message());
+  }
+}
+
+// What is in a made-up day, for comparing with what a replay of it finds.
+void report_day(std::ostream& out, const DayCounts& day) {
+  out << "stocks: " << day.stocks << "\nmessages by type:\n";
+  for (std::size_t type = 0; type < day.by_type.size(); ++type) {
+    if (day.by_type[type] != 0) {
+      out << "  " << static_cast<char>(type) << "  " << day.by_type[type] << '\n';
+    }
+  }
+  out << "orders added: " << day.orders_added << ", removed: " << day.orders_removed
+      << ", resting: " << day.orders_resting << '\n'
+      << "explained crossed books: " << day.explained_crossed_books << '\n';
+}
+
 // Half a file is worse than none.
 void remove_partial(const std::filesystem::path& path) {
   std::error_code ignored;
@@ -49,9 +75,12 @@ int run_cli(int argc, const char* const* argv, std::ostream& out, std::ostream& 
   std::string output;
   RandomOptions random;
   std::uint64_t cut = 0;
+  bool made_up_day = false;
   auto* from_file = app.add_option("--scenario", scenario, "A list of messages in YAML");
   auto* from_seed = app.add_option("--random", random.messages,
                                    "A made-up trading day with this many valid messages");
+  auto* from_day = app.add_flag(
+      "--day", made_up_day, "A whole made-up trading day of 50 stocks, with a halt and crosses");
   auto* seed = app.add_option("--seed", random.seed, "The same seed gives the same stream");
   app.add_option("--out", output, "The file to write")->required();
   app.add_option("--cut", cut, "Leave this many bytes off the end of the file");
@@ -65,13 +94,17 @@ int run_cli(int argc, const char* const* argv, std::ostream& out, std::ostream& 
                  "Add a message with the wrong length after every so many valid ones")
       ->needs(from_seed);
   from_file->excludes(from_seed);
+  from_day->excludes(from_file)->excludes(from_seed);
   from_seed->needs(seed);
-  seed->needs(from_seed);
+  from_day->needs(seed);
 
   try {
     app.parse(argc, argv);
-    if (from_file->count() == 0 && from_seed->count() == 0) {
-      throw CLI::RequiredError("--scenario or --random");
+    if (from_file->count() == 0 && from_seed->count() == 0 && !made_up_day) {
+      throw CLI::RequiredError("--scenario, --random or --day");
+    }
+    if (seed->count() != 0 && from_seed->count() == 0 && !made_up_day) {
+      throw CLI::RequiresError("--seed", "--random or --day");
     }
   } catch (const CLI::ParseError& error) {
     return app.exit(error, out, err);
@@ -82,13 +115,17 @@ int run_cli(int argc, const char* const* argv, std::ostream& out, std::ostream& 
     Bytes stream;
     if (from_file->count() != 0) {
       stream = read_scenario(scenario);
-    } else {
+    } else if (from_seed->count() != 0) {
       check_options(random);
     }
+    create_folder_of(output);
     StreamWriter writer(output, compression_for(output));
+    DayCounts day;
     try {
       if (from_file->count() != 0) {
         writer.write_raw(stream);
+      } else if (made_up_day) {
+        day = write_day(random.seed, writer);
       } else {
         write_random(random, writer);
       }
@@ -101,8 +138,13 @@ int run_cli(int argc, const char* const* argv, std::ostream& out, std::ostream& 
     out << "wrote " << output << ": ";
     if (from_seed->count() != 0) {
       out << random.messages << " messages, ";
+    } else if (made_up_day) {
+      out << day.messages << " messages, ";
     }
     out << std::filesystem::file_size(output) << " bytes\n";
+    if (made_up_day) {
+      report_day(out, day);
+    }
   } catch (const std::exception& error) {
     err << "itchgen: " << error.what() << '\n';
     return 1;
