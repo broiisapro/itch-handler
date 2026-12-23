@@ -76,7 +76,8 @@ class Command : public ::testing::Test {
 
   void SetUp() override {
     const auto* test = ::testing::UnitTest::GetInstance()->current_test_info();
-    dir_ = fs::path(::testing::TempDir()) / (std::string("itch-run-") + test->name());
+    dir_ = fs::path(::testing::TempDir()) /
+           (std::string("itch-run-") + test->name() + "-" + std::to_string(::getpid()));
     fs::remove_all(dir_);
     fs::create_directories(dir_);
     day_ = (dir_ / "day.gz").string();
