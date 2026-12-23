@@ -56,6 +56,15 @@ int run_replay(const ReplayOptions& options, std::ostream& out, std::ostream& er
     err << "itch: " << writer.error() << '\n';
     return kFailed;
   }
+  // A mistyped name would otherwise look like a stock that never traded.
+  if (const auto missing = replay.missing_symbols(); !missing.empty()) {
+    const char* separator = "itch: no directory message for: ";
+    for (const std::string& name : missing) {
+      err << separator << name;
+      separator = ", ";
+    }
+    err << '\n';
+  }
   report(out, summary, replay.book_counts().violations.unexplained_in_continuous_session(),
          options.summary);
   return kSucceeded;
