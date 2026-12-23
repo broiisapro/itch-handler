@@ -28,7 +28,7 @@ int main() {
 }
 ```
 
-On the made-up day of the [README](../README.md) this prints `@QUOTES@ quotes, 12783 orders left`.
+On the made-up day of the [README](../README.md) this prints `100509 quotes, 12783 orders left`.
 
 ## Which messages do what
 

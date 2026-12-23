@@ -18,6 +18,8 @@ Each binary file starts with a header of 16 bytes: the letters `ITBR`, the forma
 
 ## Reading the files
 
+These examples use the made-up day from the [README](../README.md).
+
 The usual way is through Parquet, which has stock names, exact decimal prices and real empty values. [py/README.md](../py/README.md) describes every column.
 
 ```bash
@@ -28,7 +30,7 @@ uv run --project py itchtools report ./data/made-up ./data/made-up-parquet ./dat
 
 `crosses` checks the price of every opening and closing cross against the quotes. `report` puts the counts, violations, crosses and a few prices on one page.
 
-The binary files are just as easy to read directly, because a record is on disk as it is in memory. This prints the last trade of the day:
+The binary files are just as easy to read directly, because a record is on disk as it is in memory. This prints how many trades there were and the price of the last one:
 
 ```python
 import numpy as np
