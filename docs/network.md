@@ -59,7 +59,9 @@ diff -r ./data/from_file ./data/from_network
 
 Without Docker, start `./build/release/moldpub ./data/made-up.itch.gz` in a second terminal instead.
 
-The first 512 MB of 30 December 2019, 41,254,266 messages, gave the same files too, with 9,297 gaps filled. One line was different: `summary.json` says `"truncated": false` over the network. That file was cut off, and the protocol can't say so.
+The whole of 30 December 2019, 268,744,780 messages, gave the same files too, at commit `a478550` on an Apple M5. `moldpub` lost, delayed and repeated 1 % of the packets each, the listener threw away another 1 %, and 174,886 gaps were filled.
+
+With a file that was cut off, one line is different: `summary.json` says `"truncated": false` over the network, because the protocol can't say so.
 
 ## The listener
 
