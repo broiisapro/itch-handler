@@ -17,8 +17,9 @@
 
 namespace itch::cli {
 
-// Runs one replay. A cut-off input is not a failure. Damaged input, books that don't add up at the
-// end and output that can't be written are, and then there is no summary.json.
+// Runs one replay. A cut-off input is not a failure. Damaged input, input without a single whole
+// message, books that don't add up at the end and output that can't be written are, and then there
+// is no summary.json.
 template <template <book::Sink> class Books>
 int run_replay(const ReplayOptions& options, std::ostream& out, std::ostream& err) {
   std::optional<feed::Reader> reader;
@@ -43,6 +44,14 @@ int run_replay(const ReplayOptions& options, std::ostream& out, std::ostream& er
       err << ": " << stream.error.message();
     }
     err << '\n';
+    return kFailed;
+  }
+
+  // Anything that isn't ITCH would otherwise pass as a stream cut off before its first message.
+  // When the output can't be written nothing is read, and that is the error to report.
+  if (stream.messages == 0 && writer.error().empty()) {
+    err << "itch: no whole message in " << (options.input == "-" ? "standard input" : options.input)
+        << ": not an ITCH file, or cut off at the very start\n";
     return kFailed;
   }
 

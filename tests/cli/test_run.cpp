@@ -177,6 +177,37 @@ TEST_F(Command, MaxMessagesIsNotACutStream) {
   EXPECT_NE(summary().find("\"messages_read\": 10,"), std::string::npos);
 }
 
+TEST_F(Command, AFileWithNoWholeMessageIsRefused) {
+  // Text, nothing at all, and zeros, which read as the marker that ends a stream.
+  for (const std::string& content :
+       {std::string("hello, this is not ITCH\n"), std::string(), std::string(64, '\0')}) {
+    const fs::path file = dir_ / "not-itch";
+    std::ofstream(file, std::ios::binary) << content;
+    const Result result = itch_command({"replay", file.string(), "--out", out()});
+    EXPECT_EQ(result.code, 1) << content;
+    EXPECT_EQ(result.err, "itch: no whole message in " + file.string() +
+                              ": not an ITCH file, or cut off at the very start\n");
+    EXPECT_EQ(result.out, "");
+    EXPECT_FALSE(fs::exists(dir_ / "out" / "summary.json"));
+  }
+}
+
+TEST_F(Command, AStreamCutOffAfterSomeMessagesStillSucceeds) {
+  const std::string plain = (dir_ / "day.bin").string();
+  write_day(plain, itchgen::Compression::kNone);
+  fs::resize_file(plain, fs::file_size(plain) / 2);
+  const Result result = itch_command({"replay", plain, "--out", out()});
+  EXPECT_EQ(result.code, 0) << result.err;
+  EXPECT_EQ(result.out, "truncated stream: stopped cleanly\n");
+  EXPECT_NE(summary().find("\"truncated\": true"), std::string::npos);
+}
+
+// The first message is read before --until leaves it out, so the file is known to hold one.
+TEST_F(Command, AnUntilBeforeTheFirstMessageIsNotAnEmptyFile) {
+  const Result result = itch_command({"replay", day_, "--out", out(), "--until", "00:00"});
+  EXPECT_EQ(result.code, 0) << result.err;
+}
+
 TEST_F(Command, NamesThatAreNotInTheStreamAreSaid) {
   const Result result =
       itch_command({"replay", day_, "--out", out(), "--symbols", "NOPE,ABC,abc,NOPE"});
