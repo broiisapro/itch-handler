@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 #
 # Measures the decode, book and e2e speed on a quiet machine, and keeps the table and the
-# raw runs in a file. A busy machine or one on battery gives numbers that mean nothing, so
-# it refuses to start on one. The whole day is held in memory, about 8 GB, so a run during
-# which the Mac swapped is marked as unusable.
+# raw runs in a file. e2e is measured with 1 and 2 threads, each with zlib and zlib-ng.
+#
+# A busy machine or one on battery gives numbers that mean nothing, so it refuses to start on
+# one. The whole day is held in memory, about 8 GB, so a run during which the Mac swapped is
+# marked as unusable.
 #
 #   ./scripts/run_benchmarks.sh
 #       builds the release program and measures the whole day of 2019-12-30
@@ -149,7 +151,9 @@ if [[ -z "$itch" ]]; then
 fi
 [[ -x "$itch" ]] || die "there is no program at $itch"
 
-bench=("$itch" bench --input "$input" --mode "decode,book,e2e" --repetitions "$repetitions")
+# e2e is measured with one and two threads and with both unzip libraries, side by side.
+bench=("$itch" bench --input "$input" --mode "decode,book,e2e" --repetitions "$repetitions"
+  --threads "1,2" --inflate "zlib,zlib-ng")
 kind=benchmark
 if ((trial)); then
   bench+=(--max-messages "$TRIAL_MESSAGES")

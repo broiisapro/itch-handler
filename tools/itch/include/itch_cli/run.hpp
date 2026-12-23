@@ -24,7 +24,7 @@ template <template <book::Sink> class Books>
 int run_replay(const ReplayOptions& options, std::ostream& out, std::ostream& err) {
   std::optional<feed::Reader> reader;
   try {
-    reader.emplace(options.input);
+    reader.emplace(options.input, options.reader);
   } catch (const std::system_error& error) {
     err << "itch: cannot open " << options.input << ": " << error.code().message() << '\n';
     return kFailed;

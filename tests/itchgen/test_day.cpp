@@ -17,6 +17,7 @@
 
 #include "itchgen/cli.hpp"
 #include "itchgen/day.hpp"
+#include "temporary.hpp"
 
 namespace {
 
@@ -24,10 +25,6 @@ using itchgen::Bytes;
 
 constexpr std::uint64_t kOpen = 34'200'000'000'000;   // 09:30
 constexpr std::uint64_t kClose = 57'600'000'000'000;  // 16:00
-
-std::filesystem::path temporary(const std::string& name) {
-  return std::filesystem::path(testing::TempDir()) / ("itchgen_day_" + name);
-}
 
 Bytes read_file(const std::filesystem::path& path) {
   std::ifstream in(path, std::ios::binary);
@@ -45,7 +42,7 @@ struct Written {
 };
 
 Written day(std::uint64_t seed) {
-  const auto path = temporary(std::to_string(seed) + "_" +
+  const auto path = temporary("itchgen_day_" + std::to_string(seed) + "_" +
                               testing::UnitTest::GetInstance()->current_test_info()->name());
   Written written;
   {
@@ -312,7 +309,7 @@ int run(std::vector<std::string> arguments, std::string& out, std::string& err) 
 }
 
 TEST(DayCommand, WritesTheDayAndSaysWhatIsInIt) {
-  const auto path = temporary("command.itch");
+  const auto path = temporary("itchgen_day_command", ".itch");
   std::string out;
   std::string err;
   ASSERT_EQ(run({"--day", "--seed", "1", "--out", path.string()}, out, err), 0) << err;
@@ -336,7 +333,7 @@ TEST(DayCommand, WritesTheDayAndSaysWhatIsInIt) {
 }
 
 TEST(DayCommand, NeedsASeedAndTakesNoOtherSource) {
-  const std::string path = temporary("refused").string();
+  const std::string path = temporary("itchgen_day_refused").string();
   std::string out;
   std::string err;
   EXPECT_NE(run({"--day", "--out", path}, out, err), 0);
