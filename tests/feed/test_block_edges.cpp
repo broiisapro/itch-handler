@@ -84,16 +84,27 @@ class SplitSource final : public itch::feed::ByteSource {
   Body second_;
 };
 
-void expect_calls(std::unique_ptr<itch::feed::ByteSource> source, std::size_t block_size,
-                  const Stream& stream) {
-  itch::feed::Reader reader(std::move(source), {.block_size = block_size});
-  Recorder recorder;
-  const auto& report = itch::feed::replay(reader, recorder);
-  EXPECT_EQ(report.end, StreamEnd::kComplete);
-  EXPECT_EQ(report.bytes, stream.bytes.size());
-  EXPECT_EQ(report.messages, stream.calls.size());
-  // Not EXPECT_EQ: it would print both lists.
-  EXPECT_TRUE(recorder.calls == stream.calls);
+// `make` gives a new source each time, because the stream is read with one thread and with two.
+template <class Make>
+void expect_calls(Make make, std::size_t block_size, const Stream& stream) {
+  for (const unsigned threads : {1U, 2U}) {
+    SCOPED_TRACE(threads);
+    itch::feed::Reader reader(make(), {.block_size = block_size, .threads = threads});
+    Recorder recorder;
+    const auto& report = itch::feed::replay(reader, recorder);
+    EXPECT_EQ(report.end, StreamEnd::kComplete);
+    EXPECT_EQ(report.bytes, stream.bytes.size());
+    EXPECT_EQ(report.messages, stream.calls.size());
+    // Not EXPECT_EQ: it would print both lists.
+    EXPECT_TRUE(recorder.calls == stream.calls);
+  }
+}
+
+auto whole(const Bytes& bytes) {
+  return [&bytes] { return std::make_unique<itch::feed::MemorySource>(bytes); };
+}
+auto in_two_parts(const Bytes& bytes, std::size_t split) {
+  return [&bytes, split] { return std::make_unique<SplitSource>(bytes, split); };
 }
 
 constexpr std::size_t kOnePiece = std::size_t{1} << 20;
@@ -101,7 +112,7 @@ constexpr std::size_t kOnePiece = std::size_t{1} << 20;
 TEST(BlockEdges, OnePieceGivesTheMessagesThatWereEncoded) {
   const Stream stream = every_message();
   ASSERT_EQ(stream.calls.size(), 2U * 23U + 2U);
-  expect_calls(std::make_unique<itch::feed::MemorySource>(stream.bytes), kOnePiece, stream);
+  expect_calls(whole(stream.bytes), kOnePiece, stream);
 }
 
 TEST(BlockEdges, EveryBlockSizeGivesTheSameCalls) {
@@ -109,8 +120,8 @@ TEST(BlockEdges, EveryBlockSizeGivesTheSameCalls) {
   const Bytes zipped = gzip(stream.bytes);
   for (std::size_t block_size = 1; block_size <= 70; ++block_size) {
     SCOPED_TRACE(block_size);
-    expect_calls(std::make_unique<itch::feed::MemorySource>(stream.bytes), block_size, stream);
-    expect_calls(std::make_unique<itch::feed::MemorySource>(zipped), block_size, stream);
+    expect_calls(whole(stream.bytes), block_size, stream);
+    expect_calls(whole(zipped), block_size, stream);
   }
 }
 
@@ -119,9 +130,9 @@ TEST(BlockEdges, SplitAtEveryPositionGivesTheSameCalls) {
   const Stream stream = every_message();
   for (std::size_t split = 0; split <= stream.bytes.size(); ++split) {
     SCOPED_TRACE(split);
-    expect_calls(std::make_unique<SplitSource>(stream.bytes, split), kOnePiece, stream);
+    expect_calls(in_two_parts(stream.bytes, split), kOnePiece, stream);
     // The same edge, made by the size of the first block.
-    expect_calls(std::make_unique<itch::feed::MemorySource>(stream.bytes), split + 1, stream);
+    expect_calls(whole(stream.bytes), split + 1, stream);
   }
 }
 
@@ -131,7 +142,7 @@ TEST(BlockEdges, SplitAtEveryPositionOfTheGzipDataGivesTheSameCalls) {
   const Bytes zipped = gzip(stream.bytes);
   for (std::size_t split = 0; split <= zipped.size(); ++split) {
     SCOPED_TRACE(split);
-    expect_calls(std::make_unique<SplitSource>(zipped, split), kOnePiece, stream);
+    expect_calls(in_two_parts(zipped, split), kOnePiece, stream);
   }
 }
 

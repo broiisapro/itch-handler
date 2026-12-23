@@ -33,10 +33,22 @@ On the made-up day of the [README](../README.md) this prints `36101 adds in 9046
 
 1. A `ByteSource` gives out bytes. `FileSource` reads a file or standard input, and `MemorySource` reads a buffer.
 2. The first two bytes say whether the input is gzip. If so, zlib unzips it, up to 1 MiB at a time. A gzip file may have several parts, and zlib checks the checksum of each.
-3. `Reader::next()` returns the next message as a view into its buffer. When a message continues in the next block, the piece that is there moves to the front of the buffer and the next block goes behind it. The buffer is as large as one block and the longest possible message, so there is always room.
+3. `Reader::next()` returns the next message as a view into its buffer. When a message continues in the next block, the piece that is there is copied in front of the next block, which has room for the longest possible message there. Nothing else is copied after unzipping.
 4. `decode` looks at the type byte and checks that the message has the size the specification gives. It then fills the struct from `include/itch/messages.hpp`, field by field, from the list of offsets in that struct.
 
 `MessageContext::sequence` is the place of the message in the stream, and the first one is 1. It isn't a sequence number from Nasdaq, because the files have none.
+
+## Two threads
+
+With `threads = 2`, reading and unzipping run on a second thread, a few blocks ahead, and everything else stays on the caller's thread:
+
+```cpp
+itch::feed::Reader reader("data/made-up.itch.gz", {.threads = 2});
+```
+
+The messages, the report and any exception are the same as with one thread. The blocks go from one thread to the other through `SpscRing`, a ring of a fixed number of slots for exactly one producer and one consumer. A block stays in its slot, so it isn't copied on the way, and its memory is used again. When one side has nothing to do, it sleeps.
+
+`itch replay` doesn't have an option for this yet and uses one thread.
 
 ## How a stream ends
 
@@ -64,4 +76,4 @@ Two things don't end a stream. A type that isn't in the specification goes to `o
 - A plain file without gzip has no checksum. If it was cut exactly between two messages, it looks complete.
 - It can't always tell that a file isn't ITCH. The first two bytes are read as a length. `itch replay` refuses an input with no whole message, such as a short text file or an empty one, with exit code 1. A longer file that isn't ITCH can read as unknown or malformed messages and exit with 0, so look at the message counts.
 - A message is only valid until the next call to `next()`.
-- Everything runs in one thread.
+- A `Reader` belongs to one thread. With `threads = 2` it starts and stops the second one by itself.

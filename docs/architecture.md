@@ -56,12 +56,14 @@ Each part has its own folder:
 | `include/itch/feed/reader.hpp` | `Reader`, which unzips a stream and cuts it into messages |
 | `include/itch/feed/decoder.hpp` | `decode`, which turns one message into a call to a `Handler` |
 | `include/itch/feed/replay.hpp` | `replay`, which does both for a whole stream |
+| `include/itch/feed/spsc_ring.hpp` | `SpscRing`, which hands blocks from one thread to another |
 | `include/itch/book/book_builder.hpp` | `BookBuilder`, the `Handler` that rebuilds and checks the books |
 | `include/itch/book/order_books.hpp` | `OrderBooks`, which stores the orders and price levels |
 | `include/itch/book/order_table.hpp` | `OrderTable`, which finds an order by its number |
 | `include/itch/book/sink.hpp` | `Sink`, the calls the books make for each trade, quote and violation |
 | `include/itch/book/counts.hpp` | `BookCounts`, the totals of a stream |
 | `include/itch/book/reconcile.hpp` | `find_problem`, which checks at the end that no order got lost |
+| `include/itch/net/mold.hpp` | `Packet` and `PacketBuilder`, which read and build MoldUDP64 packets, the way the feed travels over a network |
 | `include/itch/output/writer.hpp` | `OutputWriter`, which writes the output folder |
 | `include/itch/output/summary.hpp` | `Summary`, the counts in `summary.json` |
 

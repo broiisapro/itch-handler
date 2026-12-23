@@ -59,6 +59,18 @@ class BrokenSource final : public ByteSource {
   MemorySource bytes_;
 };
 
+// Every test here runs with one thread and with two. The second is called "pipeline".
+class ReaderTest : public testing::TestWithParam<unsigned> {
+ protected:
+  void SetUp() override { threads = GetParam(); }
+
+ public:
+  static inline unsigned threads = 1;  // for the readers that the current test makes
+};
+INSTANTIATE_TEST_SUITE_P(Reader, ReaderTest, testing::Values(1U, 2U), [](const auto& test) {
+  return test.param == 1 ? std::string("one_thread") : std::string("pipeline");
+});
+
 struct Result {
   std::vector<Bytes> messages;
   StreamReport report;
@@ -80,12 +92,12 @@ Result read_all(Reader& reader) {
   return result;
 }
 
-Result read_all(std::unique_ptr<ByteSource> source, std::size_t block_size = 1 << 20) {
-  Reader reader(std::move(source), {.block_size = block_size});
+Result read_all(std::unique_ptr<ByteSource> source, std::size_t block_size = 1 << 17) {
+  Reader reader(std::move(source), {.block_size = block_size, .threads = ReaderTest::threads});
   return read_all(reader);
 }
 
-Result read_all(std::span<const std::byte> bytes, std::size_t block_size = 1 << 20) {
+Result read_all(std::span<const std::byte> bytes, std::size_t block_size = 1 << 17) {
   return read_all(std::make_unique<MemorySource>(bytes), block_size);
 }
 
@@ -132,8 +144,10 @@ class TemporaryFile {
  public:
   explicit TemporaryFile(const Bytes& content) {
     const auto* test = testing::UnitTest::GetInstance()->current_test_info();
+    std::string name = test->name();
+    std::ranges::replace(name, '/', '_');  // there is one before the name of the parameter
     path_ = std::filesystem::temp_directory_path() /
-            ("itch_feed_" + std::string(test->name()) + "_" + std::to_string(::getpid()));
+            ("itch_feed_" + name + "_" + std::to_string(::getpid()));
     std::ofstream file(path_, std::ios::binary);
     file.write(reinterpret_cast<const char*>(content.data()),
                static_cast<std::streamsize>(content.size()));
@@ -150,7 +164,7 @@ class TemporaryFile {
   std::filesystem::path path_;
 };
 
-TEST(Reader, PlainAndGzipGiveTheSameMessages) {
+TEST_P(ReaderTest, PlainAndGzipGiveTheSameMessages) {
   const auto messages = some_messages(500);
   const Bytes plain = stream_of(messages);
   const Bytes zipped = gzip(plain);
@@ -164,10 +178,10 @@ TEST(Reader, PlainAndGzipGiveTheSameMessages) {
   }
 }
 
-TEST(Reader, ReadsAFileAndStandardInput) {
+TEST_P(ReaderTest, ReadsAFileAndStandardInput) {
   const auto messages = some_messages(500);
   const TemporaryFile file(gzip(stream_of(messages)));
-  Reader from_file(file.path());
+  Reader from_file(file.path(), {.threads = threads});
   const Result result = read_all(from_file);
   EXPECT_EQ(result.messages, messages);
   EXPECT_EQ(result.report.end, StreamEnd::kComplete);
@@ -178,7 +192,7 @@ TEST(Reader, ReadsAFileAndStandardInput) {
   ASSERT_EQ(::dup2(opened, STDIN_FILENO), STDIN_FILENO);
   ::close(opened);
   {
-    Reader from_stdin("-");
+    Reader from_stdin("-", {.threads = threads});
     const Result piped = read_all(from_stdin);
     EXPECT_EQ(piped.messages, messages);
     EXPECT_EQ(piped.report.end, StreamEnd::kComplete);
@@ -190,9 +204,9 @@ TEST(Reader, ReadsAFileAndStandardInput) {
   }
 }
 
-TEST(Reader, FileThatCannotBeOpenedThrows) {
+TEST_P(ReaderTest, FileThatCannotBeOpenedThrows) {
   try {
-    Reader reader("/no/such/file.gz");
+    Reader reader("/no/such/file.gz", {.threads = threads});
     FAIL() << "nothing was thrown";
   } catch (const std::system_error& error) {
     EXPECT_EQ(error.code(), std::errc::no_such_file_or_directory);
@@ -200,7 +214,7 @@ TEST(Reader, FileThatCannotBeOpenedThrows) {
   }
 }
 
-TEST(Reader, TruncatedGzipStopsAtLastCompleteMessage) {
+TEST_P(ReaderTest, TruncatedGzipStopsAtLastCompleteMessage) {
   const auto messages = some_messages(2000);
   const Bytes zipped = gzip(stream_of(messages));
   const Result result = read_all(first(zipped, zipped.size() / 2));
@@ -210,7 +224,7 @@ TEST(Reader, TruncatedGzipStopsAtLastCompleteMessage) {
   expect_first_messages(result, messages);
 }
 
-TEST(Reader, EveryCutNearTheEndOfAGzipFileIsTruncated) {
+TEST_P(ReaderTest, EveryCutNearTheEndOfAGzipFileIsTruncated) {
   const auto messages = some_messages(300);
   const Bytes zipped = gzip(stream_of(messages));
   std::size_t before = 0;
@@ -228,7 +242,7 @@ TEST(Reader, EveryCutNearTheEndOfAGzipFileIsTruncated) {
   }
 }
 
-TEST(Reader, CutGzipFileGivesTheSameMessagesWithEveryBlockSize) {
+TEST_P(ReaderTest, CutGzipFileGivesTheSameMessagesWithEveryBlockSize) {
   // This compresses so well that a few bytes of input become many messages, and most of them don't
   // fit in a small block. They must still come out after the input has ended.
   const std::vector<Bytes> messages(5000, Bytes(19, std::byte{'D'}));
@@ -247,7 +261,7 @@ TEST(Reader, CutGzipFileGivesTheSameMessagesWithEveryBlockSize) {
   EXPECT_EQ(most, messages.size());
 }
 
-TEST(Reader, EveryCutAtTheStartOfAGzipFileIsTruncated) {
+TEST_P(ReaderTest, EveryCutAtTheStartOfAGzipFileIsTruncated) {
   const Bytes zipped = gzip(stream_of(some_messages(300)));
   for (std::size_t size = 0; size < 100; ++size) {
     SCOPED_TRACE(size);
@@ -255,7 +269,7 @@ TEST(Reader, EveryCutAtTheStartOfAGzipFileIsTruncated) {
   }
 }
 
-TEST(Reader, EveryCutOfAPlainFileGivesOnlyWholeMessages) {
+TEST_P(ReaderTest, EveryCutOfAPlainFileGivesOnlyWholeMessages) {
   const auto messages = some_messages(24);
   const Bytes plain = stream_of(messages);
   std::size_t whole = 0;
@@ -276,7 +290,7 @@ TEST(Reader, EveryCutOfAPlainFileGivesOnlyWholeMessages) {
   EXPECT_EQ(whole, messages.size());
 }
 
-TEST(Reader, WrongChecksumOrSizeIsDamaged) {
+TEST_P(ReaderTest, WrongChecksumOrSizeIsDamaged) {
   const auto messages = some_messages(300);
   const Bytes zipped = gzip(stream_of(messages));
   // The trailer has the checksum in 4 bytes and then the size in 4.
@@ -290,7 +304,7 @@ TEST(Reader, WrongChecksumOrSizeIsDamaged) {
   }
 }
 
-TEST(Reader, FlippedBitNeverGivesWrongMessagesAndACleanEnd) {
+TEST_P(ReaderTest, FlippedBitNeverGivesWrongMessagesAndACleanEnd) {
   const auto messages = some_messages(300);
   const Bytes zipped = gzip(stream_of(messages));
   std::size_t harmless = 0;
@@ -309,7 +323,7 @@ TEST(Reader, FlippedBitNeverGivesWrongMessagesAndACleanEnd) {
   EXPECT_LE(harmless, 5U);
 }
 
-TEST(Reader, SeveralGzipPartsAreOneStream) {
+TEST_P(ReaderTest, SeveralGzipPartsAreOneStream) {
   const auto messages = some_messages(400);
   const Bytes plain = stream_of(messages);
   // The parts meet in the middle of a message.
@@ -333,7 +347,7 @@ TEST(Reader, SeveralGzipPartsAreOneStream) {
   }
 }
 
-TEST(Reader, ZerosAfterGzipDataArePaddingAndAnythingElseIsDamage) {
+TEST_P(ReaderTest, ZerosAfterGzipDataArePaddingAndAnythingElseIsDamage) {
   const auto messages = some_messages(50);
   const Bytes zipped = gzip(stream_of(messages));
   const Result padded = read_all(zipped + Bytes(1000));
@@ -345,7 +359,7 @@ TEST(Reader, ZerosAfterGzipDataArePaddingAndAnythingElseIsDamage) {
   EXPECT_EQ(followed.report.end, StreamEnd::kDamaged);
 }
 
-TEST(Reader, UnfinishedMessageInAWholeGzipFileIsTruncated) {
+TEST_P(ReaderTest, UnfinishedMessageInAWholeGzipFileIsTruncated) {
   const auto messages = some_messages(10);
   const Result result = read_all(gzip(stream_of(messages) + wire("0024 'A' 0001")));
   EXPECT_EQ(result.messages, messages);
@@ -353,14 +367,14 @@ TEST(Reader, UnfinishedMessageInAWholeGzipFileIsTruncated) {
   EXPECT_EQ(result.report.leftover_bytes, 5U);
 }
 
-TEST(Reader, LengthBeyondTheEndIsTruncated) {
+TEST_P(ReaderTest, LengthBeyondTheEndIsTruncated) {
   const Result result = read_all(wire("0001 'S' FFFF 'A'"));
   EXPECT_EQ(result.messages, std::vector<Bytes>{wire("'S'")});
   EXPECT_EQ(result.report.end, StreamEnd::kTruncated);
   EXPECT_EQ(result.report.leftover_bytes, 3U);
 }
 
-TEST(Reader, LongestPossibleMessageFits) {
+TEST_P(ReaderTest, LongestPossibleMessageFits) {
   const std::vector<Bytes> messages = {Bytes(0xFFFF, std::byte{'z'}), wire("'S' 01"),
                                        Bytes(0xFFFF, std::byte{'y'})};
   for (const std::size_t block_size : {std::size_t{1}, std::size_t{1000}, std::size_t{1} << 20}) {
@@ -371,7 +385,7 @@ TEST(Reader, LongestPossibleMessageFits) {
   }
 }
 
-TEST(Reader, LengthOfZeroIsAnEndMarker) {
+TEST_P(ReaderTest, LengthOfZeroIsAnEndMarker) {
   const auto messages = some_messages(10);
   const Bytes marked = stream_of(messages) + wire("0000");
   for (const Bytes& input : {marked, gzip(marked), marked + Bytes(5000)}) {
@@ -385,7 +399,7 @@ TEST(Reader, LengthOfZeroIsAnEndMarker) {
   }
 }
 
-TEST(Reader, DataAfterTheEndMarkerIsDamage) {
+TEST_P(ReaderTest, DataAfterTheEndMarkerIsDamage) {
   const auto messages = some_messages(10);
   const Bytes more = stream_of(messages);
   const Bytes input = more + wire("0000") + more;
@@ -397,7 +411,7 @@ TEST(Reader, DataAfterTheEndMarkerIsDamage) {
   }
 }
 
-TEST(Reader, ChecksumIsCheckedAfterTheEndMarkerToo) {
+TEST_P(ReaderTest, ChecksumIsCheckedAfterTheEndMarkerToo) {
   const auto messages = some_messages(300);
   const Bytes zipped = gzip(stream_of(messages) + wire("0000"));
   EXPECT_EQ(read_all(first(zipped, zipped.size() - 1)).report.end, StreamEnd::kTruncated);
@@ -406,14 +420,14 @@ TEST(Reader, ChecksumIsCheckedAfterTheEndMarkerToo) {
   EXPECT_EQ(read_all(damaged).report.end, StreamEnd::kDamaged);
 }
 
-TEST(Reader, NoInputAtAllIsTruncatedButAnEmptyGzipFileIsComplete) {
+TEST_P(ReaderTest, NoInputAtAllIsTruncatedButAnEmptyGzipFileIsComplete) {
   EXPECT_EQ(read_all(Bytes{}).report.end, StreamEnd::kTruncated);
   const Result result = read_all(gzip({}));
   EXPECT_EQ(result.report.end, StreamEnd::kComplete);
   EXPECT_EQ(result.report.messages, 0U);
 }
 
-TEST(Reader, ReadErrorIsNotAnEndOfTheStream) {
+TEST_P(ReaderTest, ReadErrorIsNotAnEndOfTheStream) {
   const auto messages = some_messages(300);
   const Bytes plain = stream_of(messages);
   for (const Bytes& input : {plain, gzip(plain), Bytes{}, wire("1f"), wire("1f8b")}) {
@@ -423,13 +437,13 @@ TEST(Reader, ReadErrorIsNotAnEndOfTheStream) {
     expect_first_messages(result, messages);
   }
   // Opening a folder works. Reading it doesn't.
-  Reader folder(std::filesystem::temp_directory_path().string());
+  Reader folder(std::filesystem::temp_directory_path().string(), {.threads = threads});
   const Result result = read_all(folder);
   EXPECT_EQ(result.report.end, StreamEnd::kReadError);
   EXPECT_EQ(result.report.error, std::errc::is_a_directory);
 }
 
-TEST(Reader, BlockAndReadSizesMakeNoDifference) {
+TEST_P(ReaderTest, BlockAndReadSizesMakeNoDifference) {
   const auto messages = some_messages(60);
   const Bytes plain = stream_of(messages);
   const Bytes zipped = gzip(plain);
@@ -478,7 +492,7 @@ std::uint64_t peak_memory() {
 #endif
 }
 
-TEST(Reader, MemoryStaysFlatOnAGigabyte) {
+TEST_P(ReaderTest, MemoryStaysFlatOnAGigabyte) {
   constexpr std::uint64_t kGigabyte = std::uint64_t{1} << 30;
   const Bytes message(38, std::byte{'A'});
   constexpr std::size_t kMessages = 100'000;
@@ -486,7 +500,7 @@ TEST(Reader, MemoryStaysFlatOnAGigabyte) {
   for (std::size_t i = 0; i < kMessages; ++i) append_message(part, message);
   const std::size_t times = kGigabyte / part.size() + 1;
 
-  Reader reader(std::make_unique<RepeatingSource>(gzip(part), times));
+  Reader reader(std::make_unique<RepeatingSource>(gzip(part), times), {.threads = threads});
   // Warm up on the first tenth, so that every buffer has been used once.
   std::uint64_t messages = 0;
   while (messages < kMessages * times / 10 && !reader.next().empty()) ++messages;

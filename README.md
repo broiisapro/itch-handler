@@ -90,7 +90,7 @@ uv run --project py itchtools to-parquet ./data/sample ./data/sample-parquet
 - It reads files. It doesn't connect to a live feed.
 - The feed only shows displayed orders, so the books don't have hidden ones.
 - A crossed book counts as normal while an auction's trades are still being printed, for at most 10 ms. The specification gives no limit, so that number is a choice.
-- Everything runs in one thread.
+- `itch replay` runs in one thread. The library can unzip on a second one.
 - It is tested with clang on Apple Silicon and on x86-64 Linux. GCC isn't supported.
 
 The page of each part lists its other limits.

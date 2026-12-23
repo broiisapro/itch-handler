@@ -4,24 +4,34 @@
 #include <cstring>
 #include <utility>
 
+#include "block.hpp"
+#include "block_thread.hpp"
 #include "unzip_source.hpp"
 
 namespace itch::feed {
 
 Reader::Reader(std::unique_ptr<ByteSource> source, const ReaderOptions& options)
-    : input_(source.get()),
-      block_size_(std::max<std::size_t>(options.block_size, 1)),
-      buffer_(std::make_unique_for_overwrite<std::byte[]>(kLongest + block_size_)) {
+    : block_size_(std::max<std::size_t>(options.block_size, 1)), input_(source.get()) {
   source_ = std::make_unique<UnzipSource>(std::move(source));
+  if (options.threads > 1) {
+    thread_ =
+        std::make_unique<detail::BlockThread>(std::move(source_), *input_, kLongest, block_size_);
+  } else {
+    block_ = std::make_unique<detail::Block>();
+    block_->allocate(kLongest, block_size_);
+    buffer_ = block_->memory.get();
+  }
 }
 
 Reader::Reader(const std::string& path, const ReaderOptions& options)
     : Reader(std::make_unique<FileSource>(path), options) {}
 
+Reader::~Reader() = default;
+
 std::span<const std::byte> Reader::next_after_refill() {
   while (report_.end == StreamEnd::kOpen) {
     if (end_ - begin_ >= kPrefix) {
-      const std::size_t size = load_be16(buffer_.get() + begin_);
+      const std::size_t size = load_be16(buffer_ + begin_);
       if (size == 0) {
         finish_at_marker();
         break;
@@ -37,24 +47,38 @@ std::span<const std::byte> Reader::next_after_refill() {
   return {};
 }
 
-// Moves the unfinished message to the front of the buffer and puts the next block behind it. There
-// is always room, because an unfinished message is shorter than kLongest.
+// Goes to the next block, with the unfinished message in front of it. Every block has kLongest
+// bytes of room there, which is always enough, because an unfinished message is shorter than that.
+// The rest of the stream isn't copied after unzipping.
 bool Reader::refill() {
   const std::size_t kept = end_ - begin_;
-  std::memmove(buffer_.get(), buffer_.get() + begin_, kept);
-  begin_ = 0;
-  end_ = kept;
-  const std::size_t size = source_->read(std::span(buffer_.get() + kept, block_size_));
-  end_ += size;
-  return size > 0;
+  const std::byte* const rest = buffer_ + begin_;
+  detail::Block& next = thread_ ? thread_->next() : *block_;
+  std::byte* const memory = next.memory.get();
+  if (kept > 0) {
+    std::memmove(memory + kLongest - kept, rest, kept);
+  }
+  buffer_ = memory;
+  begin_ = kLongest - kept;
+  end_ = kLongest;
+  if (thread_) {
+    thread_->advance();
+  } else {
+    next.fill(*source_, *input_, kLongest, block_size_);
+  }
+  end_ += next.size;
+  input_bytes_ = next.input_bytes;
+  source_end_ = next.end;
+  source_error_ = next.error;
+  return next.size > 0;
 }
 
 void Reader::finish() {
   report_.leftover_bytes = end_ - begin_;
-  report_.end = source_->end();
-  report_.error = source_->error();
+  report_.end = source_end_;
+  report_.error = source_error_;
   begin_ = end_ = 0;
-  const bool cut_off = report_.leftover_bytes > 0 || input_->bytes_read() == 0;
+  const bool cut_off = report_.leftover_bytes > 0 || input_bytes_ == 0;
   if (report_.end == StreamEnd::kComplete && cut_off) {
     report_.end = StreamEnd::kTruncated;
   }
@@ -67,7 +91,7 @@ void Reader::finish_at_marker() {
   std::uint64_t size = 0;
   bool only_zeros = true;
   do {
-    const auto rest = std::span(buffer_.get() + begin_, end_ - begin_);
+    const auto rest = std::span(buffer_ + begin_, end_ - begin_);
     size += rest.size();
     only_zeros =
         only_zeros && std::ranges::all_of(rest, [](std::byte b) { return b == std::byte{0}; });
