@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +26,7 @@ enum class ListenerError : std::uint8_t {
   kMissing,         // messages were lost, and asking for them again didn't help
   kSessionChanged,  // packets of another session came
   kEmptyMessage,    // a message without content, which a stream of ITCH can't hold
+  kWrongEnd,        // the end of the session is marked before a message that exists
 };
 
 const std::error_category& listener_category() noexcept;
@@ -81,6 +83,8 @@ class Listener final : public feed::ByteSource {
     return error_ ? feed::StreamEnd::kReadError : feed::StreamEnd::kComplete;
   }
   std::error_code error() const noexcept override { return error_; }
+  // Ends a wait for packets within a twentieth of a second, with the error operation_canceled.
+  void cancel() noexcept override { cancelled_.store(true, std::memory_order_relaxed); }
 
   const ListenerCounts& counts() const noexcept { return counts_; }
 
@@ -106,6 +110,7 @@ class Listener final : public feed::ByteSource {
   void greet();
   void wait();
   bool complete() const { return end_ && next_ >= *end_; }
+  bool is_beyond_end(std::uint64_t next) const { return end_ && next > *end_; }
 
   ListenerOptions options_;
   Address sender_;
@@ -131,6 +136,8 @@ class Listener final : public feed::ByteSource {
   Clock::time_point now_;  // read once in every round
   Clock::time_point last_heard_;
   Clock::time_point next_greeting_;
+  // Relaxed is enough: it is only a wish to stop, and no other data comes with it.
+  std::atomic<bool> cancelled_{false};
   std::error_code error_;
   ListenerCounts counts_;
 };
