@@ -5,7 +5,7 @@
 //
 // A message's clocks are counted in the simulation, from the one that takes the first byte of its
 // length to the one that takes the last byte of its body. For A, E and D the result also has to be
-// out on the clock after that, or the program fails.
+// there on the clock that takes the last byte, or the program fails.
 
 #include <verilated.h>
 
@@ -110,7 +110,7 @@ class Timer {
     }
     print_row("all", all, mhz);
     std::printf(
-        "\nResults for A, E and D that came on the clock after the last byte: %llu of %llu.\n",
+        "\nResults for A, E and D there on the clock that takes the last byte: %llu of %llu.\n",
         static_cast<unsigned long long>(on_time_), static_cast<unsigned long long>(expected_));
     if (on_time_ != expected_ || unexpected_ != 0) {
       std::fflush(stdout);

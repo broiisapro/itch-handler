@@ -6,7 +6,8 @@
 #                                     must be noticed
 #   make report                       clocks for each message type and messages a second, on a
 #                                     made-up day or on INPUT=<file>, at CLOCK_MHZ (125)
-#   make report-check                 the report on a short stream, against a table made by hand
+#   make report-check                 the report on a short stream, against a table made by hand,
+#                                     and on a damaged file, which it must refuse
 #   make lint                         lint only, where any warning fails
 #
 # compare needs the itch program and the reports need itchgen, both built from the folder above.
@@ -89,6 +90,13 @@ report-check: $(BUILD)/report/Vitch_parser need-itchgen
 	"$(itchgen)" --scenario report_check.yaml --out $(BUILD)/check/report.itch > /dev/null
 	$(BUILD)/report/Vitch_parser $(BUILD)/check/report.itch 125 > $(BUILD)/check/report.txt
 	diff -u report_expected.txt $(BUILD)/check/report.txt
+	@"$(itchgen)" --day --seed 1 --out $(BUILD)/check/damaged.itch.gz > /dev/null
+	@printf '\377\377\377\377\377\377\377\377' | dd of=$(BUILD)/check/damaged.itch.gz bs=1 \
+		seek=$$(($$(wc -c < $(BUILD)/check/damaged.itch.gz) / 2)) conv=notrunc 2> /dev/null
+	@if $(BUILD)/report/Vitch_parser $(BUILD)/check/damaged.itch.gz 125 \
+		> $(BUILD)/check/damaged.txt 2>&1; then echo "the report took a damaged file"; exit 1; fi
+	@grep -q "is damaged or unreadable" $(BUILD)/check/damaged.txt
+	@echo "a made-up day with bytes overwritten in the middle is refused"
 
 clean:
 	rm -rf $(BUILD)

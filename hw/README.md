@@ -47,3 +47,4 @@ assumption: the design has not been synthesized, so nothing shows that a chip co
 input is the stream of messages alone, without the UDP and MoldUDP64 headers around it on a network.
 
 `report-check` runs the report on a short stream and compares the table with one worked out by hand.
+It also damages a made-up day, which the report has to refuse.
