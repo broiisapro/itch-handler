@@ -114,9 +114,10 @@ TEST_F(Cli, SaysWhereTheScenarioIsWrongAndWritesNothing) {
 TEST_F(Cli, SaysWhenAFileCannotBeReadOrWritten) {
   EXPECT_EQ(run({"--scenario", file("none.yaml"), "--out", file("s.itch")}), 1);
   EXPECT_NE(err_.str().find("none.yaml"), std::string::npos) << err_.str();
-  // A folder can't be made where a file already is.
-  EXPECT_EQ(run({"--scenario", file("good.yaml"), "--out", file("good.yaml/s.itch")}), 1);
-  EXPECT_NE(err_.str().find("good.yaml/s.itch"), std::string::npos) << err_.str();
+  // A file can't be written where a folder already is.
+  std::filesystem::create_directory(file("taken"));
+  EXPECT_EQ(run({"--scenario", file("good.yaml"), "--out", file("taken")}), 1);
+  EXPECT_NE(err_.str().find("taken"), std::string::npos) << err_.str();
 }
 
 TEST_F(Cli, CreatesTheFolderOfTheOutputFile) {
