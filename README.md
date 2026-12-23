@@ -1,8 +1,8 @@
 # itch-handler
 
-A C++20 feed handler for Nasdaq TotalView-ITCH 5.0. It will read the gzip sample files Nasdaq publishes, decode every message type and rebuild the order book of every stock.
+A C++20 feed handler for Nasdaq TotalView-ITCH 5.0. It reads the gzip sample files Nasdaq publishes, decodes every message type, rebuilds the order book of every stock and checks it after every message.
 
-This is early work: the build, its checks, the message layouts and the sample download are in place, the feed handler is not. [docs/architecture.md](docs/architecture.md) describes the design.
+The commands below work today. Checks against a whole trading day and speed measurements are still to come. [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 
 ## Build
 
@@ -16,17 +16,43 @@ ctest --preset release
 
 The `asan` preset builds and tests with AddressSanitizer and UndefinedBehaviorSanitizer.
 
-## Python tools and sample data
+## Try it
 
-The Python part in [py/](py/README.md) and the scripts below need [uv](https://docs.astral.sh/uv/), which installs the right Python version and packages by itself.
+This needs no download. `itchgen` makes up a trading day with a million messages, and `itch replay` rebuilds its books:
 
-This downloads the first 64 MB of Nasdaq's file for 30 December 2019. The whole file is 3.5 GB.
+```bash
+./build/release/itchgen --random 1000000 --seed 1 --out ./data/made-up.itch.gz
+./build/release/itch replay ./data/made-up.itch.gz --out ./data/made-up --summary
+```
+
+The output folder holds the best bid and ask after every change, the trades, the stock names, anything that was wrong with a book, and a summary. The same input always gives the same files.
+
+- `itch replay` can also write only some stocks (`--symbols AAPL,MSFT`) or part of the day (`--from 09:30 --until 10:00`).
+- `itch stats <file>` counts the messages by type.
+- `itch bench --input <file>` measures how many messages a second this machine handles.
+
+Each command explains its options with `--help`.
+
+## Real data
+
+The scripts and the Python tools need [uv](https://docs.astral.sh/uv/), which installs the right Python version and packages by itself.
+
+The first command downloads the first 64 MB of Nasdaq's file for 30 December 2019; the whole file is 3.5 GB. The second replays it, and says `truncated stream: stopped cleanly` because the file is only the start of a day.
 
 ```bash
 uv run --project py python scripts/fetch_sample.py --date 2019-12-30 --max-bytes 67108864 --out ./data/sample.part.gz
+./build/release/itch replay ./data/sample.part.gz --out ./data/sample --summary
 ```
 
 The files belong to Nasdaq. This repo links to them and never includes any part of one, and git ignores the `data` folder.
+
+## Parquet
+
+`itchtools` turns the output of a replay into Parquet files, with stock names and exact decimal prices. [py/README.md](py/README.md) describes every column.
+
+```bash
+uv run --project py itchtools to-parquet ./data/sample ./data/sample-parquet
+```
 
 ## Checks
 
