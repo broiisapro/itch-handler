@@ -86,6 +86,43 @@ A row for everything that was wrong with a book, or with a message about it.
 | `trading_state` | string | state of the stock: `T`, `H`, `P` or `Q`. Null when none was sent yet |
 | `explained` | bool | true when it is expected at that moment, such as during a halt |
 
+## Crosses
+
+```
+uv run itchtools crosses <folder of Parquet files> <out.csv>
+```
+
+Writes one line for every opening and closing cross and prints how many got each verdict,
+with a line for every unexplained one. An unexplained cross doesn't change the exit code.
+
+How a cross looks in the feed, seen on 2019-12-30:
+
+- The `Q` message reports the price and the shares. All 8,906 stocks have one for the
+  opening and one for the closing. 5,820 and 6,369 of them are for 0 shares at price 0.
+- Orders that were on the screen and filled in the cross get a `C` message that isn't
+  printable, at the cross price, with the same time as the `Q`, just before it. None came
+  after an opening or closing `Q`. After a halt they can, and those crosses aren't listed.
+- Orders meant only for the auction aren't in the feed. So a cross can fill displayed
+  orders that were priced better than it, and then its price is outside the quotes from
+  before those fills.
+
+| Verdict | Meaning |
+|---|---|
+| `inside` | the price is within the best bid and ask from before the first fill |
+| `explained` | it is outside them, but the cross filled displayed orders priced better than it, and the price is within the best bid and ask they leave behind |
+| `unexplained` | neither, or there are no quotes before the cross |
+| `no cross` | 0 shares, so there is no price to check |
+
+The columns are `cross` (`opening` or `closing`), `stock`, `time`, `seq`, `shares`,
+`price`, `bid_before`, `ask_before` (before the first fill), `bid_left`, `ask_left` (at the
+`Q` message), `verdict` and `reason`. An empty quote means that side had no orders.
+
+The indicative prices of the `I` messages aren't used: the output of `itch replay` doesn't
+carry them.
+
+The quotes must cover the whole stream. On output written with `--from`, crosses can show
+as unexplained for lack of earlier quotes.
+
 ## Comparing with expected results
 
 ```
