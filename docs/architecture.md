@@ -4,6 +4,13 @@ itch-handler reads one of Nasdaq's TotalView-ITCH 5.0 files, decodes every messa
 
 Two programs come out of the build. `itch` has the commands `replay`, `stats` and `bench`. `itchgen` makes up ITCH streams for tests, from a written scenario or at random.
 
+This page is the overview. Each part has its own:
+
+- [Reader and decoder](feed.md)
+- [Order books and checks](book.md)
+- [Output files](output.md)
+- [Testing](testing.md)
+
 ## How data moves
 
 ```mermaid
@@ -51,6 +58,7 @@ Each part has its own folder:
 | `include/itch/feed/replay.hpp` | `replay`, which does both for a whole stream |
 | `include/itch/book/book_builder.hpp` | `BookBuilder`, the `Handler` that rebuilds and checks the books |
 | `include/itch/book/order_books.hpp` | `OrderBooks`, which stores the orders and price levels |
+| `include/itch/book/order_table.hpp` | `OrderTable`, which finds an order by its number |
 | `include/itch/book/sink.hpp` | `Sink`, the calls the books make for each trade, quote and violation |
 | `include/itch/book/counts.hpp` | `BookCounts`, the totals of a stream |
 | `include/itch/book/reconcile.hpp` | `find_problem`, which checks at the end that no order got lost |
@@ -76,9 +84,9 @@ static_assert(itch::Handler<CountAdds>);
 
 A view reads a field from the raw bytes each time it's used. That can save work, but everyone who uses it has to think about byte order. Here the decoder fills a plain struct in the machine's own byte order. That is safer and easier to test, and once the decoder is inlined the compiler can drop the fields nobody uses. The choice sits behind `Handler`, so it can change if measurements say so.
 
-### One map for all orders, and sorted price levels for each stock
+### One table for all orders, and sorted price levels for each stock
 
-Order numbers are unique within a day, so one flat hash map holds every order. A map for each stock would waste memory, because a day has thousands of stocks and most are quiet: 8,906 on 30 December 2019, and 12,110 on 9 December 2025.
+Order numbers are unique within a day, so one flat hash table holds every order. A table for each stock would waste memory, because a day has thousands of stocks and most are quiet: 8,906 on 30 December 2019, and 12,110 on 9 December 2025.
 
 The price levels of a stock sit in a sorted vector with the best price at the end, because most changes happen near the best price. An array indexed by price would be faster to look up, but prices run from under $1 up to $200,000, the most the feed allows.
 
