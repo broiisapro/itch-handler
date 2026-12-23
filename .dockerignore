@@ -1,0 +1,12 @@
+# Only what the build needs goes to Docker. Market data never does.
+*
+!CMakeLists.txt
+!CMakePresets.json
+!vcpkg.json
+!bench
+!cmake
+!fuzz
+!include
+!scripts
+!src
+!tools

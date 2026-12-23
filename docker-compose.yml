@@ -1,0 +1,22 @@
+# Sends a file from ./data as MoldUDP64 packets, to try the network part on one machine:
+#
+#   docker compose up moldpub
+
+services:
+  moldpub:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        PROGRAM: moldpub
+    image: itch-moldpub
+    platform: linux/arm64
+    # Only this machine can reach the ports.
+    ports:
+      - "127.0.0.1:26400:26400/udp" # packets
+      - "127.0.0.1:26401:26401/udp" # requests to send some again
+    volumes:
+      - ./data:/data:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
