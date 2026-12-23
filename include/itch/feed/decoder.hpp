@@ -6,6 +6,7 @@
 #include <span>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 
 #include "itch/endian.hpp"
 #include "itch/handler.hpp"
@@ -15,16 +16,18 @@ namespace itch::feed {
 
 namespace detail {
 
-template <class Member>
-Member load_field(const std::byte* p, std::size_t size) noexcept {
+template <class Member, std::size_t kSize>
+Member load_field(const std::byte* p) noexcept {
   if constexpr (std::is_same_v<Member, char>) {
     return std::to_integer<char>(*p);
   } else if constexpr (std::is_same_v<Member, std::uint16_t>) {
     return load_be16(p);
   } else if constexpr (std::is_same_v<Member, std::uint32_t>) {
     return load_be32(p);
+  } else if constexpr (std::is_same_v<Member, std::uint64_t> && kSize == 6) {
+    return load_be48(p);
   } else if constexpr (std::is_same_v<Member, std::uint64_t>) {
-    return size == 6 ? load_be48(p) : load_be64(p);
+    return load_be64(p);
   } else if constexpr (std::is_same_v<Member, Price4>) {
     return Price4{load_be32(p)};
   } else if constexpr (std::is_same_v<Member, Price8>) {
@@ -37,15 +40,22 @@ Member load_field(const std::byte* p, std::size_t size) noexcept {
   }
 }
 
+// Fills the member that field number kIndex of kFields names. The field is a constant here, so its
+// offset ends up in the instructions. As a function argument, it is read from memory every time.
+template <std::size_t kIndex, class Message>
+void load_member(Message& message, const std::byte* p) noexcept {
+  constexpr auto kField = std::get<kIndex>(Message::kFields);
+  using Member = std::remove_reference_t<decltype(message.*kField.member)>;
+  message.*kField.member = load_field<Member, kField.size>(p + kField.offset);
+}
+
 // `p` must have Message::kWireSize bytes.
 template <class Message>
 Message load_message(const std::byte* p) noexcept {
   Message message;
-  std::apply(
-      [&]<class... Members>(const Field<Message, Members>&... fields) {
-        ((message.*fields.member = load_field<Members>(p + fields.offset, fields.size)), ...);
-      },
-      Message::kFields);
+  [&]<std::size_t... kIndex>(std::index_sequence<kIndex...>) {
+    (load_member<kIndex>(message, p), ...);
+  }(std::make_index_sequence<std::tuple_size_v<decltype(Message::kFields)>>{});
   return message;
 }
 
