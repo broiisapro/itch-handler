@@ -101,7 +101,7 @@ With `moldpub` sending the made-up day of the [README](../README.md), without lo
 5. What came after the gap is held, up to 64 MB, and given out once the gap is filled. Messages that come twice are given out once.
 6. After 15 requests for the same messages, which takes about 6 seconds, it gives up. Everything before the gap has been given out by then. The stream ends with `kReadError`, and the counts say which messages are missing.
 
-**There is never a silent hole.** The end is only `kComplete` when every message up to the end mark has been given out. The listener also stops with an error when nothing comes for 5 seconds, when another session starts, and when a message is empty. Each error has a message for people.
+**There is never a silent hole.** The end is only `kComplete` when every message up to the end mark has been given out. The listener also stops with an error when nothing comes for 5 seconds, when another session starts, when a message is empty, and when the end is marked before a message that exists. Each error has a message for people.
 
 The protocol only gives the packets and the sequence numbers. The times and limits above are choices of this project, and `ListenerOptions` has most of them.
 
