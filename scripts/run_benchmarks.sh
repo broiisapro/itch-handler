@@ -3,8 +3,8 @@
 # Measures the decode, book and e2e speed on a quiet machine, and keeps the table and the
 # raw runs in a file. e2e is measured with 1 and 2 threads, each with zlib and zlib-ng.
 #
-# A busy machine or one on battery gives numbers that mean nothing, so it refuses to start on
-# one. The whole day is held in memory, about 8 GB, so a run during which the Mac swapped is
+# A busy machine or one on battery gives numbers that mean nothing. It refuses one on battery
+# at once, and waits up to 10 minutes for a busy one to go quiet before refusing it too. The whole day is held in memory, about 8 GB, so a run during which the Mac swapped is
 # marked as unusable.
 #
 #   ./scripts/run_benchmarks.sh
@@ -33,7 +33,8 @@ trial=0
 TRIAL_MESSAGES=2000000
 # Swapping more than this during a run means memory ran short.
 SWAP_LIMIT_MB=100
-# The build keeps the machine busy for a while. This is how long to wait for that to pass.
+# The load average stays high for a while after apps are closed, and after the build. This is
+# how long to wait for that to pass.
 settle_seconds="${ITCH_SETTLE_SECONDS:-600}"
 
 die() {
@@ -126,27 +127,33 @@ check_load() {
   fi
 }
 
-if ((!trial)); then
+# Waits for the load to pass, then insists on a machine that is ready.
+wait_until_quiet() {
+  local waited=0 load
+  while load="$(load_now)" && too_busy "$load" && ((waited < settle_seconds)); do
+    echo "waiting for the machine to be quiet: load average $load, the limit is $max_load"
+    sleep 10
+    waited=$((waited + 10))
+  done
   check_power
   check_load
-fi
+}
 
-if [[ -z "$itch" ]]; then
-  if ((!trial)); then
+# What waiting can't change is refused first.
+if ((!trial)); then
+  check_power
+  if [[ -z "$itch" ]]; then
     changes="$(git -C "$repo_root" status --porcelain --untracked-files=no 2>/dev/null || true)"
     [[ -z "$changes" ]] || die "there are uncommitted changes, so no commit describes this build"
   fi
+  wait_until_quiet
+fi
+
+if [[ -z "$itch" ]]; then
   (cd "$repo_root" && cmake --preset release && cmake --build --preset release)
   itch="$repo_root/build/release/itch"
   if ((!trial)); then
-    waited=0
-    while too_busy "$(load_now)" && ((waited < settle_seconds)); do
-      echo "waiting for the load from the build to pass"
-      sleep 10
-      waited=$((waited + 10))
-    done
-    check_power
-    check_load
+    wait_until_quiet
   fi
 fi
 [[ -x "$itch" ]] || die "there is no program at $itch"

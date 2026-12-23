@@ -62,7 +62,9 @@ fi""",
         path = f"{self.bin}{os.pathsep}{os.environ['PATH']}"
         return subprocess.run(
             [*command, *args],
-            env=os.environ | {"PATH": path, "HOME": str(self.root)} | env,
+            env=os.environ
+            | {"PATH": path, "HOME": str(self.root), "ITCH_SETTLE_SECONDS": "0"}
+            | env,
             capture_output=True,
             text=True,
             timeout=60,
@@ -113,6 +115,18 @@ def test_it_refuses_a_mac_that_is_not_ready(mac, setup, said):
     assert said in result.stderr
     assert mac.called() == []
     assert mac.saved() == []
+
+
+def test_it_waits_at_the_start_for_a_load_that_is_still_falling(mac):
+    # Apps that were just closed leave the average high. After one wait it has fallen.
+    mac.load("6.20")
+    quiet = r'#!/usr/bin/env bash\necho "{ 0.80 1.00 1.00 }"\n'
+    program(mac.bin / "sleep", f"""printf '{quiet}' >"{mac.bin / "sysctl"}" """)
+    result = mac.run(ITCH_SETTLE_SECONDS="600")
+    assert result.returncode == 0, result.stderr
+    assert "load average 6.20, the limit is 2.5" in result.stdout
+    [saved] = mac.saved()
+    assert "load before: 0.80 (limit 2.5)" in saved.read_text().splitlines()
 
 
 def test_a_load_that_cannot_be_compared_counts_as_busy(mac):
