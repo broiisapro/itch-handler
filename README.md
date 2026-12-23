@@ -43,7 +43,7 @@ flowchart LR
     records --> python["itchtools (Python)<br>Parquet and reports"]
 ```
 
-[docs/architecture.md](docs/architecture.md) is the overview. There is a page for the [reader and decoder](docs/feed.md), the [order books](docs/book.md), the [output files](docs/output.md) and the [tests](docs/testing.md).
+[docs/architecture.md](docs/architecture.md) is the overview. There is a page for the [reader and decoder](docs/feed.md), the [order books](docs/book.md), the [network part](docs/network.md), the [output files](docs/output.md) and the [tests](docs/testing.md).
 
 ## Build
 

@@ -8,6 +8,7 @@ This page is the overview. Each part has its own:
 
 - [Reader and decoder](feed.md)
 - [Order books and checks](book.md)
+- [Network](network.md)
 - [Output files](output.md)
 - [Testing](testing.md)
 
@@ -65,6 +66,7 @@ Each part has its own folder:
 | `include/itch/book/reconcile.hpp` | `find_problem`, which checks at the end that no order got lost |
 | `include/itch/net/mold.hpp` | `Packet` and `PacketBuilder`, which read and build MoldUDP64 packets, the way the feed travels over a network |
 | `include/itch/net/publisher.hpp` | `Publisher`, which sends a stream as packets, and again on request |
+| `include/itch/net/listener.hpp` | `Listener`, the `ByteSource` that receives packets and fills gaps |
 | `include/itch/net/history.hpp` | `History`, the latest messages, kept to be sent again |
 | `include/itch/net/disturber.hpp` | `Disturber`, which loses, delays and repeats packets on purpose |
 | `include/itch/net/udp_socket.hpp` | `UdpSocket`, and `Address` |
