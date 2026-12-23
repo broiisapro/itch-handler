@@ -114,6 +114,15 @@ def test_it_refuses_a_mac_that_is_not_ready(mac, setup, said):
     assert mac.saved() == []
 
 
+def test_a_load_that_cannot_be_compared_counts_as_busy(mac):
+    # An awk that fails whenever it is given values to compare.
+    program(mac.bin / "awk", '[[ "$1" == -v ]] && exit 2\nexec /usr/bin/awk "$@"')
+    result = mac.run()
+    assert result.returncode == 1
+    assert "busy" in result.stderr
+    assert mac.called() == []
+
+
 def test_a_load_that_cannot_be_read_is_refused(mac):
     program(mac.bin / "sysctl", "echo nothing")
     result = mac.run()

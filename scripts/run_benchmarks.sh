@@ -83,8 +83,13 @@ load_now() {
   fi
 }
 
+# Only a clear "quiet" passes, so that a comparison that fails counts as busy.
+# (The names avoid "load", which gawk keeps for itself.)
 too_busy() {
-  awk -v load="$1" -v max="$max_load" 'BEGIN { exit !(load > max) }'
+  local answer
+  answer="$(awk -v now="$1" -v limit="$max_load" \
+    'BEGIN { print (now + 0 > limit + 0 ? "busy" : "quiet") }')" || return 0
+  [[ "$answer" != quiet ]]
 }
 
 # Megabytes swapped out since the machine started. 0 where there is no vm_stat.
@@ -105,7 +110,7 @@ check_power() {
   source="$(pmset -g batt)"
   [[ "$source" != *"Battery Power"* ]] || die "the machine is on battery. Plug it in"
   settings="$(pmset -g)"
-  if awk '$1 == "lowpowermode" && $2 == 1 { found = 1 } END { exit !found }' <<<"$settings"; then
+  if [[ "$settings" =~ lowpowermode[[:space:]]+1 ]]; then
     die "Low Power Mode is on. Turn it off"
   fi
 }
