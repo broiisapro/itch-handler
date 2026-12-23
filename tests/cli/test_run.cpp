@@ -177,6 +177,20 @@ TEST_F(Command, MaxMessagesIsNotACutStream) {
   EXPECT_NE(summary().find("\"messages_read\": 10,"), std::string::npos);
 }
 
+TEST_F(Command, NamesThatAreNotInTheStreamAreSaid) {
+  const Result result =
+      itch_command({"replay", day_, "--out", out(), "--symbols", "NOPE,ABC,abc,NOPE"});
+  EXPECT_EQ(result.code, 0);
+  // Each name once, on one line. Names are matched exactly, so "abc" is not "ABC".
+  EXPECT_EQ(result.err, "itch: no directory message for: NOPE, abc\n");
+  EXPECT_EQ(fs::file_size(dir_ / "out" / "tob.bin"), 16U + 2000U * 48U);
+}
+
+TEST_F(Command, NothingIsSaidWhenEveryNameIsThere) {
+  EXPECT_EQ(itch_command({"replay", day_, "--out", out(), "--symbols", "ABC"}).err, "");
+  EXPECT_EQ(itch_command({"replay", day_, "--out", out()}).err, "");
+}
+
 TEST_F(Command, BooksThatDoNotAddUpFailAndLeaveNoSummary) {
   const std::string folder = out();
   const std::vector<const char*> argv = {"itch", "replay", day_.c_str(), "--out", folder.c_str()};
