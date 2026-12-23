@@ -21,6 +21,13 @@ if(ITCH_SANITIZE)
   add_compile_options("-fsanitize=${ITCH_SANITIZE}" -fno-sanitize-recover=all
                       -fno-omit-frame-pointer)
   add_link_options("-fsanitize=${ITCH_SANITIZE}")
+  # Some tests replace operator new to count allocations. On Linux, clang's own thread checker does
+  # the same in its static runtime, and then nothing links. The shared one can be replaced.
+  if(ITCH_SANITIZE STREQUAL "thread" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    execute_process(COMMAND "${CMAKE_CXX_COMPILER}" -print-runtime-dir
+                    OUTPUT_VARIABLE runtime_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
+    add_link_options(-shared-libsan "-Wl,-rpath,${runtime_dir}")
+  endif()
 endif()
 
 # Found here once, so every folder below can link them.
